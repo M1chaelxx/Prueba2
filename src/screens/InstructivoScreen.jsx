@@ -388,6 +388,30 @@ export default function InstructivoScreen({ onBack }) {
         </section>
 
         <section className="card">
+          <h2>Toma continua y confiabilidad de las tomas</h2>
+          <div className="var-table" style={{ marginTop: 8 }}>
+            <div className="var-row">
+              <div className="var-name">Toma continua<br/><span className="var-sub">Un solo botón por ciclo</span></div>
+              <div className="var-def">
+                En un puesto con acciones, elegí <strong>⏱ Toma continua</strong>. Tocá <strong>Iniciar ciclo</strong> cuando el operario empiece la primera
+                acción y después el botón grande <strong>Terminó → siguiente</strong> cada vez que termina una acción. La app calcula el tiempo de cada acción por
+                diferencia y arma el ciclo completo. Podés <strong>deshacer</strong> la última o <strong>descartar</strong> el ciclo, y repetirlo con
+                <strong> Otro ciclo</strong> para sumar tomas. También funciona con la tecla Espacio o Enter. Es ideal para medir con una mano.
+              </div>
+            </div>
+            <div className="var-row">
+              <div className="var-name">Confiabilidad<br/><span className="var-sub">¿Cuántas tomas me faltan?</span></div>
+              <div className="var-def">
+                Con pocas tomas el promedio puede engañar. La app calcula, para cada acción, <strong>cuántas tomas necesitás</strong> para que el promedio tenga un error
+                máximo de ±5% (o ±10%, a elección) con 95% de confianza. Depende de cuánto varían tus mediciones: si dan parecido alcanzan pocas, si varían mucho hacen falta más.
+                El mínimo siempre es <strong>3 tomas</strong>. Los estados son: <em>Tomá al menos 3</em>, <em>Faltan N</em>, <em>Muy variable · revisá las tomas</em> y <em>✓ Confiable</em>.
+                Una toma marcada con <strong>⚠</strong> se aleja mucho de las demás y conviene revisarla. La confiabilidad también aparece en Resultados, el Excel y el PDF.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="card">
           <h2>Consejos prácticos</h2>
           <ul style={{ marginTop: '10px', paddingLeft: '20px', lineHeight: '1.8' }}>
             <li>

@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import TimerDisplay from '../components/TimerDisplay';
 import MediaViewer from '../components/MediaViewer';
 import { getMedia, thumbSrc, visibleMedia } from '../utils/cloudinary';
 import { fmtTimer } from '../utils/timer';
+import Reliability from '../components/Reliability';
+import { reliability, getPrecision, setPrecision, PRECISIONES, MIN_TOMAS } from '../utils/stats';
 
 const emptyTimer = { elapsed: 0, startAt: null, running: false };
 
@@ -15,11 +17,16 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
   const [valBySel, setValBySel] = useState(draft?.valBySel || {});
   const [comments, setComments] = useState(draft?.comments || {});
   const [manualTime, setManualTime] = useState('');
+  const [precision, setPrec] = useState(getPrecision);
+  const [cont, setCont] = useState(draft?.cont || {});      // ciclos de toma continua por puesto
+  const [contMode, setContMode] = useState(!!draft?.contMode);
+  const contRef = useRef(cont); contRef.current = cont;
+  const [showRelInfo, setShowRelInfo] = useState(false);
 
   // Autoguardado: al volver a Config (o a Resultados) no se pierde lo medido
   useEffect(() => {
-    onDraft?.({ timers, meds, puestoRec, valBySel, comments });
-  }, [timers, meds, puestoRec, valBySel, comments]); // eslint-disable-line react-hooks/exhaustive-deps
+    onDraft?.({ timers, meds, puestoRec, valBySel, comments, cont, contMode });
+  }, [timers, meds, puestoRec, valBySel, comments, cont, contMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const puestos = study.puestos;
   const sel = puestos.find(p => p.id === selId) || puestos[0];
@@ -103,6 +110,50 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
     setManualTime('');
   };
 
+  // ─── Toma continua: un solo botón "Siguiente" registra cada acción del ciclo ───
+  const cs = cont[sel.id] || { status: 'idle', idx: 0, startAt: null, lapAt: null, laps: [] };
+  const writeCont = (pid, next) => { contRef.current = { ...contRef.current, [pid]: next }; setCont(contRef.current); };
+  const addTake = (pid, aid, ms) => setMeds(m => ({ ...m, [pid]: { ...(m[pid] || {}), [aid]: [...(m[pid]?.[aid] || []), { ms, val: currentVal }] } }));
+  const dropLastTake = (pid, aid) => setMeds(m => ({ ...m, [pid]: { ...(m[pid] || {}), [aid]: (m[pid]?.[aid] || []).slice(0, -1) } }));
+
+  const contStart = () => { const now = Date.now(); writeCont(sel.id, { status: 'running', idx: 0, startAt: now, lapAt: now, laps: [] }); };
+  const contNext = () => {
+    const st = contRef.current[sel.id];
+    if (!st || st.status !== 'running') return;
+    const now = Date.now(), a = sel.acciones[st.idx];
+    if (!a) return;
+    navigator.vibrate?.(25);
+    addTake(sel.id, a.id, now - st.lapAt);
+    const laps = [...st.laps, { ms: now - st.lapAt, start: st.lapAt, aid: a.id }];
+    if (st.idx + 1 >= sel.acciones.length) writeCont(sel.id, { status: 'done', idx: st.idx, startAt: st.startAt, endAt: now, lapAt: null, laps });
+    else writeCont(sel.id, { ...st, idx: st.idx + 1, lapAt: now, laps });
+  };
+  const contUndo = () => {
+    const st = contRef.current[sel.id];
+    if (!st || !st.laps.length) return;
+    const last = st.laps[st.laps.length - 1];
+    dropLastTake(sel.id, last.aid);
+    writeCont(sel.id, { status: 'running', idx: st.status === 'done' ? st.idx : st.idx - 1, startAt: st.startAt, lapAt: last.start, laps: st.laps.slice(0, -1) });
+  };
+  const contCancel = () => {
+    const st = contRef.current[sel.id];
+    if (!st) return;
+    st.laps.forEach(l => dropLastTake(sel.id, l.aid));
+    writeCont(sel.id, { status: 'idle', idx: 0, startAt: null, lapAt: null, laps: [] });
+  };
+
+  // Teclado (Espacio / Enter) o control remoto Bluetooth: equivale a tocar "Siguiente"
+  useEffect(() => {
+    if (!contMode || modo !== 'elemento') return;
+    const h = e => {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName || '')) return;
+      if (contRef.current[sel.id]?.status === 'running') { e.preventDefault(); contNext(); }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }); // se re-suscribe en cada render para usar siempre la acción vigente
+
   const avgMs = takes => takes.length ? takes.reduce((s, t) => s + t.ms, 0) / takes.length : null;
   const avgTNormS = takes => takes.length ? takes.reduce((s, t) => s + (t.ms / 1000) * (t.val / 100), 0) / takes.length : null;
 
@@ -122,6 +173,13 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
   const totalItems = puestos.reduce((s, p) => s + totalOf(p), 0);
   const selDone = doneCount(sel);
   const selTotal = totalOf(sel);
+
+  // Confiabilidad estadística (¿cuántas tomas faltan?)
+  const relOfTakes = takes => reliability(takes.map(t => t.ms), precision);
+  const selRelPuesto = relOfTakes(puestoTakes);
+  const selRelAcc = sel.acciones.map(a => relOfTakes(takesOf(a.id)));
+  const selReliableCount = selRelAcc.filter(r => r.status === 'ok').length;
+  const pickPrecision = v => { setPrec(v); setPrecision(v); };
 
   return (
     <div className="screen study-screen">
@@ -153,6 +211,7 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
           <div className="elem-bar">
             <span className="elem-bar-label">∑ Total medido del puesto</span>
             <span className="elem-bar-val">{selRealAvg.toFixed(2)}s</span>
+            <span className="elem-bar-rel">{selReliableCount}/{sel.acciones.length} confiables</span>
           </div>
         )}
         <span className="modo-badge">{modo === 'puesto' ? '⏱ Por Puesto' : '📋 Por Elemento'}</span>
@@ -178,6 +237,24 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
         </div>
         <span className="val-bar-hint">50–150 · 100 = ritmo normal · afecta T Normal</span>
       </div>
+
+      {/* Confiabilidad */}
+      <div className="rel-bar">
+        <span className="val-bar-lbl">Confiabilidad del promedio:</span>
+        <div className="quality-seg" role="group" aria-label="Precisión">
+          {PRECISIONES.map(v => (
+            <button type="button" key={v} className={precision === v ? 'sel' : ''} onClick={() => pickPrecision(v)}>±{Math.round(v * 100)}%</button>
+          ))}
+        </div>
+        <button type="button" className="rel-info-btn" onClick={() => setShowRelInfo(!showRelInfo)} aria-label="¿Qué significa?">ⓘ</button>
+      </div>
+      {showRelInfo && (
+        <div className="rel-info">
+          La app calcula <strong>cuántas tomas necesitás</strong> para que el promedio tenga un error máximo de ±{Math.round(precision * 100)}% con 95% de confianza.
+          Depende de cuánto varían tus mediciones: si todas dan parecido, alcanzan pocas; si varían mucho, hacen falta más. El mínimo es {MIN_TOMAS} tomas.
+          Una toma marcada con ⚠ se aleja mucho de las demás (posible error de medición).
+        </div>
+      )}
 
       {/* Puesto tabs */}
       <nav className="puesto-tabs">
@@ -259,6 +336,8 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
               </div>
             </div>
 
+            <div className="card rel-card"><Reliability r={selRelPuesto} /></div>
+
             {puestoTakes.length > 0 && (
               <div className="takes-list card">
                 <div className="takes-header">
@@ -272,7 +351,7 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
                 </div>
                 {puestoTakes.map((take, idx) => (
                   <div key={idx} className="take-row">
-                    <span className="take-num">#{idx + 1}</span>
+                    <span className="take-num">#{idx + 1}{selRelPuesto.outliers.includes(idx) ? <span className="take-out" title="Toma muy distinta a las demás"> ⚠</span> : null}</span>
                     <span className="take-time mono">{fmtTimer(take.ms)}</span>
                     <span className="take-sec">{(take.ms / 1000).toFixed(2)}s</span>
                     <span className="take-val">Val: {take.val}%</span>
@@ -305,8 +384,78 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
         {/* ─── Por Elemento ─── */}
         {modo === 'elemento' && (
           <>
-            {sel.acciones.length === 0 && <p className="hint pad">Este puesto no tiene acciones definidas.</p>}
-            {sel.acciones.map((a, i) => {
+            <div className="cont-switch" role="group" aria-label="Modo de medición">
+              <button type="button" className={!contMode ? 'sel' : ''} onClick={() => setContMode(false)}>📋 Por acción</button>
+              <button type="button" className={contMode ? 'sel' : ''} onClick={() => setContMode(true)}>⏱ Toma continua</button>
+            </div>
+
+            {contMode && (
+              <>
+                <div className="cont-card card">
+                  <div className="cont-total">
+                    <span>Ciclo completo</span>
+                    {cs.status === 'running'
+                      ? <TimerDisplay elapsed={0} startAt={cs.startAt} running large />
+                      : <span className="timer-display large">{fmtTimer(cs.status === 'done' ? cs.endAt - cs.startAt : 0)}</span>}
+                  </div>
+
+                  {cs.status === 'idle' && (
+                    <>
+                      <p className="hint">Iniciá el ciclo cuando el operario empiece la primera acción. Después tocá el botón grande cada vez que termine una acción.</p>
+                      <button type="button" className="cont-big start" onClick={contStart}>▶ Iniciar ciclo</button>
+                    </>
+                  )}
+
+                  {cs.status === 'running' && (
+                    <>
+                      <div className="cont-current">
+                        <span className="cont-step">Acción {cs.idx + 1} de {sel.acciones.length}</span>
+                        <strong>{sel.acciones[cs.idx]?.desc || '(sin descripción)'}</strong>
+                        <TimerDisplay elapsed={0} startAt={cs.lapAt} running />
+                      </div>
+                      <button type="button" className="cont-big next" onClick={contNext}>
+                        {cs.idx + 1 < sel.acciones.length ? '✔ Terminó → siguiente' : '🏁 Terminó → cerrar ciclo'}
+                      </button>
+                      <div className="cont-mini">
+                        <button type="button" onClick={contUndo} disabled={!cs.laps.length}>↩ Deshacer última</button>
+                        <button type="button" onClick={contCancel}>✕ Descartar ciclo</button>
+                      </div>
+                      <p className="hint">También podés usar la tecla <b>Espacio</b> o <b>Enter</b> (teclado o control remoto Bluetooth).</p>
+                    </>
+                  )}
+
+                  {cs.status === 'done' && (
+                    <>
+                      <p className="cont-done">✓ Ciclo registrado ({cs.laps.length} acciones)</p>
+                      <button type="button" className="cont-big start" onClick={contStart}>▶ Otro ciclo</button>
+                      <div className="cont-mini">
+                        <button type="button" onClick={contUndo}>↩ Deshacer última</button>
+                        <button type="button" onClick={contCancel}>✕ Descartar ciclo</button>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div className="cont-list card">
+                  <p className="refs-title">ACCIONES · tiempo de este ciclo y confiabilidad</p>
+                  {sel.acciones.map((a, i) => {
+                    const lap = cs.laps.find(l => l.aid === a.id);
+                    const active = cs.status === 'running' && cs.idx === i;
+                    return (
+                      <div key={a.id} className={`cont-act${active ? ' active' : ''}${lap ? ' done' : ''}`}>
+                        <span className="anum">{i + 1}</span>
+                        <span className="cont-act-desc">{a.desc || '(sin descripción)'}</span>
+                        <span className="cont-act-t">{lap ? `${(lap.ms / 1000).toFixed(2)}s` : active ? '…' : '—'}</span>
+                        <div className="cont-act-rel"><Reliability r={selRelAcc[i]} compact /></div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {!contMode && sel.acciones.length === 0 && <p className="hint pad">Este puesto no tiene acciones definidas.</p>}
+            {!contMode && sel.acciones.map((a, i) => {
               const key = accKey(a.id);
               const tm = getTimer(key);
               const state = timerState(key);
@@ -316,6 +465,7 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
               const avgRealS = am != null ? am / 1000 : null;
               const avgNorm = avgTNormS(takes);
               const delta = avgRealS != null && std > 0 ? ((avgRealS - std) / std) * 100 : null;
+              const rel = selRelAcc[i];
               return (
                 <div key={a.id} className={`op-card${takes.length > 0 ? ' has-takes' : ''}${state === 'running' ? ' running' : ''}`}>
                   <div className="op-row-main">
@@ -362,6 +512,7 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
                       </div>
                     </div>
                   </div>
+                  <Reliability r={rel} compact />
                   {takes.length > 0 && (
                     <div className="op-takes">
                       <div className="takes-row-head">
@@ -378,7 +529,7 @@ export default function StudyScreen({ study, draft, onDraft, onBack, onResults }
                       </div>
                       {takes.map((take, idx) => (
                         <div key={idx} className="take-row">
-                          <span className="take-num">#{idx + 1}</span>
+                          <span className="take-num">#{idx + 1}{rel.outliers.includes(idx) ? <span className="take-out" title="Toma muy distinta a las demás"> ⚠</span> : null}</span>
                           <span className="take-time mono">{fmtTimer(take.ms)}</span>
                           <span className="take-sec">{(take.ms / 1000).toFixed(2)}s</span>
                           <span className="take-val">Val: {take.val}%</span>

@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { fmtTimer, fmtDate, fmtClock } from './timer';
 import { getMedia, imageSrc, blobToDataUrl } from './cloudinary';
+import { reliabilityShort } from './stats';
 
 // Descarga la primera foto de cada puesto para incluirla en el PDF (si falla, se omite)
 async function loadPuestoImage(puesto) {
@@ -149,13 +150,17 @@ export async function exportEstudioPdf({ study, rows, totals, meds, normTakes, n
       const pm = meds[r.puesto.id] || {};
       autoTable(doc, {
         startY: y, margin: { left: M, right: M + (imgW || 0) }, theme: 'grid',
-        head: [['#', 'Acción', 'T Real (s)', 'T Norm (s)', 'MM:SS:CC', 'Tomas']],
+        head: [['#', 'Acción', 'T Real (s)', 'T Norm (s)', 'MM:SS:CC', 'Tomas', 'Conf.']],
         body: r.acciones.map(a => [a.idx, a.desc || '(sin descripción)', a.realS != null ? a.realS.toFixed(2) : '—', a.tNorm != null ? a.tNorm.toFixed(2) : '—', a.avgMs != null ? fmtTimer(a.avgMs) : '—',
-          normTakes(pm[a.id]).length ? normTakes(pm[a.id]).map(t => (t.ms / 1000).toFixed(1)).join(' · ') : '—']),
-        foot: [['', 'TOTAL DEL PUESTO', r.realTot.toFixed(2), r.tNormTot.toFixed(2), '', '']],
+          normTakes(pm[a.id]).length ? normTakes(pm[a.id]).map(t => (t.ms / 1000).toFixed(1)).join(' · ') : '—',
+          reliabilityShort(a.rel)]),
+        foot: [['', 'TOTAL DEL PUESTO', r.realTot.toFixed(2), r.tNormTot.toFixed(2), '', '', `${r.relOk}/${r.acciones.length}`]],
         styles: { fontSize: 8, cellPadding: 2, lineColor: [213, 221, 234] }, headStyles: { fillColor: GRAY, halign: 'center' },
         footStyles: { fillColor: LBLUE, textColor: NAVY, fontStyle: 'bold' }, alternateRowStyles: { fillColor: LIGHT },
-        columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { cellWidth: 38, halign: 'center', fontSize: 7.5 } },
+        columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { cellWidth: 34, halign: 'center', fontSize: 7.5 }, 6: { cellWidth: 14, halign: 'center', fontStyle: 'bold' } },
+        didParseCell: d => {
+          if (d.section === 'body' && d.column.index === 6) { const st = r.acciones[d.row.index].rel.status; d.cell.styles.textColor = st === 'ok' ? GREEN : st === 'faltan' ? AMBER : RED; }
+        },
       });
     }
     y = Math.max(doc.lastAutoTable.finalY, r._imgH ? y + r._imgH : 0) + 4;

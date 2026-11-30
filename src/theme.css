@@ -252,7 +252,7 @@ code { background: var(--bg3); padding: 2px 7px; border-radius: 6px; }
   .totals-card { grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 14px 8px; }
   .totals-card .stat-val { font-size: 1.15rem; }
   .totals-card .stat-lbl { font-size: .62rem; }
-  .res-row { grid-template-columns: 18px minmax(0,1fr) 42px 42px 58px 28px !important; font-size: .74rem; gap: 4px; padding-left: 6px; padding-right: 6px; }
+  .res-row { grid-template-columns: 18px minmax(0,1fr) 40px 40px 56px 40px !important; font-size: .74rem; gap: 4px; padding-left: 6px; padding-right: 6px; }
   .res-row.head { font-size: .62rem; }
   .res-table-wrap { overflow-x: visible; }
 }
@@ -473,3 +473,53 @@ input::placeholder, textarea::placeholder { color: var(--text2); opacity: .7; }
 
 .update-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 400; background: #fef3c7; color: #92400e; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 10px 14px; font-weight: 600; font-size: .85rem; box-shadow: var(--shadow-md); }
 .update-banner button { background: #92400e; color: #fff; border: none; border-radius: 8px; padding: 6px 14px; font-weight: 700; flex-shrink: 0; }
+
+/* ── Confiabilidad de tomas ── */
+.rel-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rel-row.compact { padding: 0 18px 12px; }
+.rel-chip { font-size: .76rem; font-weight: 700; border-radius: 999px; padding: 3px 11px; background: var(--bg3); color: var(--text2); white-space: nowrap; }
+.rel-chip.rel-ok { background: var(--ok-bg); color: var(--ok); }
+.rel-chip.rel-faltan { background: var(--warn-bg); color: var(--warn); }
+.rel-chip.rel-pocas, .rel-chip.rel-sin { background: var(--over-bg); color: var(--over); }
+.rel-meter { flex: 1; min-width: 70px; height: 7px; border-radius: 999px; background: var(--bg3); overflow: hidden; }
+.rel-meter div { height: 100%; border-radius: 999px; background: var(--warn); transition: width .25s; }
+.rel-meter.rel-ok div { background: var(--ok); }
+.rel-meter.rel-pocas div, .rel-meter.rel-sin div { background: var(--over); }
+.rel-cv { font-size: .72rem; color: var(--text2); }
+.rel-card { padding: 12px 16px; }
+.rel-bar { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--bg2); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.rel-info-btn { background: var(--bg3); border: none; border-radius: 50%; width: 28px; height: 28px; font-weight: 800; color: var(--accent); }
+.rel-info { background: var(--bg3); color: var(--text); font-size: .82rem; line-height: 1.5; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.elem-bar-rel { font-size: .75rem; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 999px; padding: 2px 10px; }
+.take-out { color: var(--warn); font-weight: 800; }
+.rel-n { font-weight: 700; }
+.rel-n.rel-ok { color: var(--ok); }
+.rel-n.rel-faltan { color: var(--warn); }
+.rel-n.rel-pocas, .rel-n.rel-sin { color: var(--over); }
+.rel-sum { margin: 10px 0 2px; }
+
+/* ── Toma continua ── */
+.cont-switch { display: flex; background: var(--bg3); border-radius: 14px; padding: 4px; gap: 4px; }
+.cont-switch button { flex: 1; border: none; background: transparent; color: var(--text2); font-weight: 700; padding: 10px; border-radius: 11px; font-size: .9rem; }
+.cont-switch button.sel { background: var(--accent); color: #fff; box-shadow: var(--shadow-sm); }
+.cont-card { padding: 18px; display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+.cont-total { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--text2); font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.cont-current { background: var(--bg3); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; }
+.cont-current strong { font-size: 1.15rem; }
+.cont-step { font-size: .75rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+.cont-big { width: 100%; min-height: 96px; border: none; border-radius: 20px; font-size: 1.3rem; font-weight: 800; color: #fff; box-shadow: var(--shadow-md); }
+.cont-big.start { background: linear-gradient(180deg, #22c55e, #16a34a); min-height: 72px; }
+.cont-big.next { background: linear-gradient(180deg, #3b7bf6, #1d4ed8); }
+.cont-big:active { transform: scale(.98); }
+.cont-mini { display: flex; gap: 8px; }
+.cont-mini button { flex: 1; background: var(--bg2); border: 1.5px solid var(--border); border-radius: 12px; padding: 10px; font-weight: 700; color: var(--text2); font-size: .85rem; }
+.cont-mini button:disabled { opacity: .4; }
+.cont-done { text-align: center; font-weight: 700; color: var(--ok); }
+.cont-list { padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.cont-act { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 8px; padding: 8px; border-radius: 12px; border: 1px solid var(--border); }
+.cont-act.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg2)); }
+.cont-act.done { background: color-mix(in srgb, var(--ok) 9%, var(--bg2)); }
+.cont-act-desc { font-weight: 600; }
+.cont-act-t { font-weight: 800; font-variant-numeric: tabular-nums; }
+.cont-act-rel { grid-column: 1 / -1; }
+.cont-act-rel .rel-row.compact { padding: 0; }

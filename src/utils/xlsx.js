@@ -53,6 +53,11 @@ export async function buildXlsx({ study, rows, totals, meds, normTakes, now }) {
   const modelo = `${study.modelo} ${study.capacidad}`;
   const fecha = `${fmtDate(now)} ${fmtClock(now)}`;
   const pLabel = r => `P${String(r.num).padStart(2, '0')} · ${r.puesto.nombre}`;
+  const relText = r => (r.status === 'ok' ? 'Confiable' : r.status === 'faltan' ? (r.nReq >= 99 ? 'Muy variable' : `Faltan ${r.falta}`) : r.status === 'pocas' ? `Mínimo 3 (tiene ${r.n})` : 'Sin tomas');
+  const relCell = (c, r) => {
+    const m = { ok: [GREEN, GREENBG], faltan: [AMBER, AMBERBG], pocas: [RED, REDBG], sin: [GRAY, GRAYBG] }[r.status];
+    c.fill = fill(m[1]); c.font = { name: FONT, size: 10, bold: true, color: { argb: m[0] } };
+  };
   const estadoOf = r => {
     if (!r.done) return { t: 'Sin medir', fg: GRAY, bg: GRAYBG };
     if (!taktTime) return { t: 'Medido', fg: BLUE, bg: LBLUE };
@@ -117,30 +122,32 @@ export async function buildXlsx({ study, rows, totals, meds, normTakes, now }) {
 
   /* ───────── Hoja 2: Detalle ───────── */
   const wd = wb.addWorksheet('Detalle', { views: [{ showGridLines: false, state: 'frozen', ySplit: 3 }] });
-  wd.columns = [{ width: 6 }, { width: 44 }, { width: 16 }, { width: 18 }, { width: 14 }, { width: 9 }, { width: 36 }];
-  band(wd, 1, 1, 7, `DETALLE POR PUESTO · ${modelo} · Línea ${study.linea}`, { size: 13, height: 28 });
+  wd.columns = [{ width: 6 }, { width: 44 }, { width: 16 }, { width: 18 }, { width: 14 }, { width: 9 }, { width: 12 }, { width: 20 }, { width: 36 }];
+  band(wd, 1, 1, 9, `DETALLE POR PUESTO · ${modelo} · Línea ${study.linea}`, { size: 13, height: 28 });
   wd.getRow(2).height = 6;
-  header(wd, 3, ['Nº', 'Acción', 'T Real prom (s)', 'T Normal prom (s)', 'MM:SS:CC', 'Tomas', 'Comentario']);
+  header(wd, 3, ['Nº', 'Acción', 'T Real prom (s)', 'T Normal prom (s)', 'MM:SS:CC', 'Tomas', 'Tomas necesarias', 'Confiabilidad', 'Comentario']);
   let dn = 4;
   rows.forEach(r => {
     const est = estadoOf(r);
-    band(wd, dn, 1, 7, `${pLabel(r)}${r.puesto.operario ? `   ·   Operario: ${r.puesto.operario}` : ''}   ·   ${est.t}`, { bg: BLUE, size: 11, height: 22 });
+    band(wd, dn, 1, 9, `${pLabel(r)}${r.puesto.operario ? `   ·   Operario: ${r.puesto.operario}` : ''}   ·   ${est.t}`, { bg: BLUE, size: 11, height: 22 });
     dn++;
     if (r.pModo === 'puesto') {
       const row = wd.getRow(dn);
-      row.values = ['', 'Puesto completo', r.realTot ? +r.realTot.toFixed(2) : null, r.tNormTot ? +r.tNormTot.toFixed(2) : null, r.realTot ? fmtTimer(r.realTot * 1000) : '', r.pTakes.length, r.comment || ''];
-      styleRow(row, { numFmts: { 3: '0.00', 4: '0.00' }, aligns: { 1: 'center', 3: 'center', 4: 'center', 5: 'center', 6: 'center' } });
+      row.values = ['', 'Puesto completo', r.realTot ? +r.realTot.toFixed(2) : null, r.tNormTot ? +r.tNormTot.toFixed(2) : null, r.realTot ? fmtTimer(r.realTot * 1000) : '', r.pTakes.length, r.relP.nReq ?? '', relText(r.relP), r.comment || ''];
+      styleRow(row, { numFmts: { 3: '0.00', 4: '0.00' }, aligns: { 1: 'center', 3: 'center', 4: 'center', 5: 'center', 6: 'center', 7: 'center', 8: 'center' } });
+      relCell(row.getCell(8), r.relP);
       row.height = 20; dn++;
     } else {
       r.acciones.forEach((a, i) => {
         const row = wd.getRow(dn);
-        row.values = [a.idx, a.desc || '(sin descripción)', a.realS != null ? +a.realS.toFixed(2) : null, a.tNorm != null ? +a.tNorm.toFixed(2) : null, a.avgMs != null ? fmtTimer(a.avgMs) : '', a.nTakes, i === 0 ? (r.comment || '') : ''];
-        styleRow(row, { zebra: i % 2 === 1, numFmts: { 3: '0.00', 4: '0.00' }, aligns: { 1: 'center', 3: 'center', 4: 'center', 5: 'center', 6: 'center' } });
+        row.values = [a.idx, a.desc || '(sin descripción)', a.realS != null ? +a.realS.toFixed(2) : null, a.tNorm != null ? +a.tNorm.toFixed(2) : null, a.avgMs != null ? fmtTimer(a.avgMs) : '', a.nTakes, a.rel.nReq ?? '', relText(a.rel), i === 0 ? (r.comment || '') : ''];
+        styleRow(row, { zebra: i % 2 === 1, numFmts: { 3: '0.00', 4: '0.00' }, aligns: { 1: 'center', 3: 'center', 4: 'center', 5: 'center', 6: 'center', 7: 'center', 8: 'center' } });
+        relCell(row.getCell(8), a.rel);
         if (a.realS == null) { row.getCell(3).value = '—'; row.getCell(4).value = '—'; row.getCell(3).font = row.getCell(4).font = { name: FONT, size: 10, color: { argb: GRAY } }; }
         row.height = 20; dn++;
       });
       const t = wd.getRow(dn);
-      t.values = ['', 'TOTAL DEL PUESTO', +r.realTot.toFixed(2), +r.tNormTot.toFixed(2), '', '', ''];
+      t.values = ['', 'TOTAL DEL PUESTO', +r.realTot.toFixed(2), +r.tNormTot.toFixed(2), '', '', '', `${r.relOk}/${r.acciones.length} confiables`, ''];
       styleRow(t, { bold: true, bg: LBLUE, numFmts: { 3: '0.00', 4: '0.00' }, aligns: { 3: 'center', 4: 'center' } });
       t.height = 22; dn++;
     }

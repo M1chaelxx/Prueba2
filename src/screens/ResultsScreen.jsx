@@ -4,6 +4,7 @@ import { saveStudy } from '../utils/sync';
 import { cloudOnly, getMedia } from '../utils/cloudinary';
 import MediaStrip from '../components/MediaStrip';
 import { buildXlsx, downloadXlsx } from '../utils/xlsx';
+import { reliability, getPrecision, reliabilityLabel, reliabilityShort } from '../utils/stats';
 import { exportEstudioPdf } from '../utils/estudioPdf';
 import { hasActiveUploads } from '../utils/uploadQueue';
 
@@ -57,6 +58,7 @@ export default function ResultsScreen({ study, result, onBack, onNew, onProblema
     onNew();
   };
 
+  const precision = getPrecision();
   const rows = study.puestos.map((p, i) => {
     // Per-puesto mode: element if has acciones, puesto otherwise; fallback to saved global modo
     const pModo = globalModo || (p.acciones.length > 0 ? 'elemento' : 'puesto');
@@ -68,7 +70,7 @@ export default function ResultsScreen({ study, result, onBack, onNew, onProblema
       const tNorm = avgTNormS(takes);
       const avgMs = avgMsVal(takes);
       const delta = realS != null && std > 0 ? ((realS - std) / std) * 100 : null;
-      return { ...a, idx: j + 1, std, realS, tNorm, avgMs, delta, nTakes: takes.length };
+      return { ...a, idx: j + 1, std, realS, tNorm, avgMs, delta, nTakes: takes.length, rel: reliability(takes.map(t => t.ms), precision) };
     });
     const stdTot = acciones.reduce((s, a) => s + a.std, 0);
     const pTakes = normTakes(puestoRec[p.id]);
@@ -80,7 +82,9 @@ export default function ResultsScreen({ study, result, onBack, onNew, onProblema
       : acciones.reduce((s, a) => s + (a.tNorm || 0), 0);
     const done = pModo === 'puesto' ? (pTakes.length > 0 ? 1 : 0) : acciones.filter(a => a.realS != null).length;
     const doneOf = pModo === 'puesto' ? 1 : (acciones.length || 1);
-    return { puesto: p, num: i + 1, acciones, stdTot, realTot, tNormTot, done, doneOf, pTakes, pModo, comment: comments[p.id] || '' };
+    const relP = reliability(pTakes.map(t => t.ms), precision);
+    const relOk = acciones.filter(a => a.rel.status === 'ok').length;
+    return { puesto: p, num: i + 1, acciones, stdTot, realTot, tNormTot, done, doneOf, pTakes, pModo, relP, relOk, comment: comments[p.id] || '' };
   });
 
   const gStd = rows.reduce((s, r) => s + r.stdTot, 0);
@@ -295,6 +299,7 @@ export default function ResultsScreen({ study, result, onBack, onNew, onProblema
                     )}
                   </div>
 
+                  {r.pTakes.length > 0 && <span className={`rel-chip rel-${r.relP.status}`} style={{ display: 'inline-block', margin: '8px 0 0' }}>{reliabilityLabel(r.relP)}</span>}
                   {r.pTakes.length === 0
                     ? <span className="badge pend" style={{ margin: '8px 0 4px' }}>Sin medir</span>
                     : (
@@ -343,7 +348,7 @@ export default function ResultsScreen({ study, result, onBack, onNew, onProblema
                             <span>{a.realS != null ? `${a.realS.toFixed(1)}s` : '—'}</span>
                             <span>{a.tNorm != null ? `${a.tNorm.toFixed(1)}s` : '—'}</span>
                             <span className="mono">{a.avgMs != null ? fmtTimer(a.avgMs) : '—'}</span>
-                            <span>{a.nTakes}</span>
+                            <span className={`rel-n rel-${a.rel.status}`} title={reliabilityLabel(a.rel)}>{reliabilityShort(a.rel)}</span>
                           </div>
                         ))}
                         <div className="res-row total" style={{ gridTemplateColumns: elemGrid }}>
@@ -353,6 +358,11 @@ export default function ResultsScreen({ study, result, onBack, onNew, onProblema
                           <span /><span />
                         </div>
                       </div>
+                      <p className="rel-sum">
+                        <span className={`rel-chip rel-${r.relOk === r.acciones.length ? 'ok' : 'faltan'}`}>
+                          {r.relOk}/{r.acciones.length} acciones confiables (±{Math.round(precision * 100)}%, 95%)
+                        </span>
+                      </p>
                     </div>
                   )
               }
