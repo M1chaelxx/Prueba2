@@ -25,7 +25,7 @@ function calcEff(study, result) {
   return real > 0 && std > 0 ? (std / real) * 100 : null;
 }
 
-export default function HomeScreen({ onStudy, onInstructivo, onProblemas, onViewSaved }) {
+export default function HomeScreen({ onStudy, onInstructivo, onProblemas, onDiag, onViewSaved }) {
   const [saved, setSaved] = useState(loadLocal);
   const [installEvt, setInstallEvt] = useState(null);
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone;
@@ -154,6 +154,7 @@ export default function HomeScreen({ onStudy, onInstructivo, onProblemas, onView
       </main>
 
       <footer className="home-footer">
+        {onDiag && <p><button type="button" className="diag-link" onClick={onDiag}>🔧 Diagnóstico de conexión</button></p>}
         <p>Líneas: OnOff · Inverter · Wrac · Portátil &nbsp;|&nbsp; 09FC · 12FC · 18FC · 22FC · 09FS · 12FS · 18FS</p>
       </footer>
     </div>

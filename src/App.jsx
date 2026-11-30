@@ -6,6 +6,7 @@ import PuestosEditor from './screens/PuestosEditor';
 import StudyScreen from './screens/StudyScreen';
 import ResultsScreen from './screens/ResultsScreen';
 import ProblemasScreen from './screens/ProblemasScreen';
+import DiagScreen from './screens/DiagScreen';
 import UploadTray from './components/UploadTray';
 import { setPuestoHandler } from './utils/uploadQueue';
 import { getMedia } from './utils/cloudinary';
@@ -52,6 +53,7 @@ function Main() {
       <HomeScreen
         onStudy={() => setScreen('setup')}
         onInstructivo={() => setScreen('instructivo')}
+        onDiag={() => setScreen('diag')}
         onProblemas={() => { setPrefill(null); setScreen('problemas'); }}
         onViewSaved={e => {
           setStudy(e.study);
@@ -63,6 +65,7 @@ function Main() {
     );
   }
   if (screen === 'problemas') return <ProblemasScreen prefill={prefill} onBack={() => (prefill ? (setPrefill(null), setScreen('results')) : setScreen('home'))} />;
+  if (screen === 'diag') return <DiagScreen onBack={() => setScreen('home')} />;
   if (screen === 'instructivo') return <InstructivoScreen onBack={() => setScreen('home')} />;
   if (screen === 'setup') {
     return <SetupScreen initial={study} onBack={() => setScreen('home')} onNext={s => { if (!study) setDraft(null); setStudy(s); setScreen('editor'); }} />;
