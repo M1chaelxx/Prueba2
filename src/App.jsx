@@ -86,20 +86,38 @@ function Main() {
 }
 
 // Aviso cuando se publica una versión nueva con la app abierta (no recarga sola para no perder datos)
+const BUILD_ID = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev';
 function UpdateBanner() {
   const [show, setShow] = useState(false);
   useEffect(() => {
-    if (!('serviceWorker' in navigator)) return;
-    const had = !!navigator.serviceWorker.controller;
-    const h = () => { if (had) setShow(true); };
-    navigator.serviceWorker.addEventListener('controllerchange', h);
-    return () => navigator.serviceWorker.removeEventListener('controllerchange', h);
+    if (!import.meta.env.PROD) return;
+    let stop = false;
+    const check = async () => {
+      if (stop || document.hidden) return;
+      try {
+        const r = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!r.ok) return;
+        const j = await r.json();
+        if (j?.id && j.id !== BUILD_ID) setShow(true);
+      } catch { /* sin conexión: se reintenta después */ }
+    };
+    check();
+    const t = setInterval(check, 90 * 1000);   // cada 90 segundos
+    const onVis = () => { if (!document.hidden) check(); };
+    window.addEventListener('focus', check);
+    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', onVis);
+    return () => { stop = true; clearInterval(t); window.removeEventListener('focus', check); window.removeEventListener('online', check); document.removeEventListener('visibilitychange', onVis); };
   }, []);
+  const update = async () => {
+    try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch { /* ignore */ }
+    window.location.reload();
+  };
   if (!show) return null;
   return (
     <div className="update-banner" role="status">
-      <span>🔄 Hay una versión nueva de la app. Guardá lo que estés haciendo y actualizá.</span>
-      <button type="button" onClick={() => window.location.reload()}>Actualizar</button>
+      <span>🔄 Hay una versión nueva de la app. Guardá lo que estés haciendo y tocá Actualizar.</span>
+      <button type="button" onClick={update}>Actualizar</button>
     </div>
   );
 }
