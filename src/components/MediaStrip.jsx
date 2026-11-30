@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import MediaViewer from './MediaViewer';
+import SafeImg from './SafeImg';
 import { thumbSrc, visibleMedia, mediaWord } from '../utils/cloudinary';
 
 // Fotos y videos en solo lectura (Resultados y estudios guardados)
@@ -13,7 +14,7 @@ export default function MediaStrip({ items: all }) {
       <div className="media-grid">
         {items.map((m, k) => (
           <button type="button" className="media-thumb media-thumb-sq" key={m.id} onClick={() => setView(k)} aria-label={m.tipo === 'video' ? 'Ver video' : 'Ver foto'}>
-            <img src={m.url?.startsWith('data:') ? m.url : thumbSrc(m)} alt="" loading="lazy" />
+            <SafeImg src={m.url?.startsWith('data:') ? m.url : thumbSrc(m)} fallback={m.tipo === 'video' ? undefined : m.url} alt="" loading="lazy" />
             {m.tipo === 'video' && <span className="media-play">▶</span>}
           </button>
         ))}

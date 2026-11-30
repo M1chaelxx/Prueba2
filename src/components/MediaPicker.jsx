@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import MediaViewer from './MediaViewer';
+import SafeImg from './SafeImg';
 import { thumbSrc, isLocalMedia, MAX_VIDEO_MB, VIDEO_ENABLED, visibleMedia, isHiddenMedia } from '../utils/cloudinary';
 import { QUALITIES, getQuality, setQuality } from '../utils/videoCompress';
 import { enqueue, retry, cancel, registerView, useUploads } from '../utils/uploadQueue';
@@ -94,7 +95,7 @@ export default function MediaPicker({ items: allItems, onChange: onChangeAll, ta
               <button type="button" className="media-thumb" onClick={() => setView(k)} aria-label="Ver">
                 {m.url?.startsWith('data:') && m.tipo !== 'video'
                   ? <img src={m.url} alt="" />
-                  : <img src={thumbSrc(m)} alt="" loading="lazy" />}
+                  : <SafeImg src={thumbSrc(m)} fallback={m.tipo === 'video' ? undefined : m.url} alt="" loading="lazy" />}
                 {m.tipo === 'video' && <span className="media-play">▶</span>}
               </button>
               {isLocalMedia(m) && <span className="media-local" title="Solo en este dispositivo">📵</span>}

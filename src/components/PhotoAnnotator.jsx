@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import SafeImg from './SafeImg';
 import { COLORS, TOOLS, sizes, arrowHead, photoSrc } from '../utils/annotate';
 
 // Dibuja las formas sobre un SVG con el mismo tamaño que la foto
@@ -33,7 +34,7 @@ export function AnnotatedImage({ url, shapes, onClick }) {
   const [dim, setDim] = useState(null);
   return (
     <div className={`ann-wrap${onClick ? ' clickable' : ''}`} onClick={onClick}>
-      <img src={photoSrc(url)} alt="" onLoad={e => setDim({ w: e.target.naturalWidth, h: e.target.naturalHeight })} />
+      <SafeImg src={photoSrc(url)} fallback={url} alt="" onLoad={e => setDim({ w: e.target.naturalWidth, h: e.target.naturalHeight })} />
       {dim && shapes?.length > 0 && (
         <svg viewBox={`0 0 ${dim.w} ${dim.h}`} className="ann-svg" aria-hidden="true"><ShapesSvg shapes={shapes} w={dim.w} h={dim.h} /></svg>
       )}
@@ -90,7 +91,7 @@ export default function PhotoAnnotator({ url, shapes: initial, title, onSave, on
       </div>
       <div className="ann-stage">
         <div className="ann-wrap editing">
-          <img src={photoSrc(url)} alt="" draggable="false" onLoad={e => setDim({ w: e.target.naturalWidth, h: e.target.naturalHeight })} />
+          <SafeImg src={photoSrc(url)} fallback={url} alt="" draggable="false" onLoad={e => setDim({ w: e.target.naturalWidth, h: e.target.naturalHeight })} />
           {dim && (
             <svg ref={svgRef} viewBox={`0 0 ${dim.w} ${dim.h}`} className="ann-svg draw" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { start.current = null; setDraft(null); }}>
               <ShapesSvg shapes={shapes} w={dim.w} h={dim.h} draft={draft} />
