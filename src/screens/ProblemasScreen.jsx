@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import MediaPicker from '../components/MediaPicker';
+import BeforeAfter from '../components/BeforeAfter';
 import { addProblemaHandler } from '../utils/uploadQueue';
 import { VIDEO_ENABLED, mediaWord } from '../utils/cloudinary';
 import { exportProblemaPdf, TOOL_LABELS } from '../utils/problemaPdf';
@@ -209,7 +210,7 @@ function Lista({ problemas, onOpen, onNew, onBack, status }) {
 const TABS = [
   ['resumen', '📋 Resumen'], ['esno', '⚖ Es / No es'], ['w2h', '🧭 5W2H'], ['porques', '❓ 5 Porqués'],
   ['ishikawa', '🐟 Ishikawa'], ['pareto', '📊 Pareto'], ['d8', '8️⃣ 8D'],
-  ['acciones', '🛠 Acciones'], ['comentarios', '💬 Comentarios'],
+  ['acciones', '🛠 Acciones'], ['antes', '📸 Antes / Después'], ['comentarios', '💬 Comentarios'],
 ];
 
 function Detalle({ problema, onBack, onDeleted, isNew }) {
@@ -249,8 +250,8 @@ function Detalle({ problema, onBack, onDeleted, isNew }) {
     setSaving(false);
   };
 
-  const exportPdf = only => {
-    try { exportProblemaPdf(p, only); flash(`✓ PDF exportado${only ? ` · ${TOOL_LABELS[only]}` : ''}`); }
+  const exportPdf = async only => {
+    try { await exportProblemaPdf(p, only); flash(`✓ PDF exportado${only ? ` · ${TOOL_LABELS[only]}` : ''}`); }
     catch (e) { console.error(e); flash('⚠ No se pudo generar el PDF'); }
   };
 
@@ -533,6 +534,22 @@ function Detalle({ problema, onBack, onDeleted, isNew }) {
                 </div>
               ))}
             </div>
+          </>
+        )}
+
+        {tab === 'antes' && (
+          <>
+            <Guia titulo="¿Cómo se usa Antes / Después?">
+              <p>Sirve para <strong>demostrar la mejora</strong> con fotos: cómo estaba el puesto antes de la acción y cómo quedó después. Es la mejor evidencia para cerrar un problema.</p>
+              <ol>
+                <li>Sacá la foto del <strong>ANTES</strong> desde el mismo ángulo que vas a usar después.</li>
+                <li>Tocá la foto o <strong>✏ Señalizar</strong> para marcar lo importante con flechas, círculos, recuadros, números y textos.</li>
+                <li>Aplicada la mejora, cargá la foto del <strong>DESPUÉS</strong> y señalizá los cambios.</li>
+                <li>Escribí en <strong>¿Qué se cambió?</strong> un resumen. Todo sale en el PDF del problema.</li>
+              </ol>
+              <p className="hint">Las señalizaciones se pueden editar cuando quieras: la foto original no se modifica.</p>
+            </Guia>
+            <BeforeAfter value={p.antesDespues} onChange={v => set({ antesDespues: v })} flash={flash} />
           </>
         )}
 

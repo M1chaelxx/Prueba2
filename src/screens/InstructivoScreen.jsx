@@ -374,6 +374,14 @@ export default function InstructivoScreen({ onBack }) {
               </div>
             </div>
             <div className="var-row">
+              <div className="var-name">Antes / Después<br/><span className="var-sub">Evidencia de la mejora</span></div>
+              <div className="var-def">
+                En cada problema, la pestaña <strong>📸 Antes / Después</strong> permite cargar una foto de cómo estaba y otra de cómo quedó. Sobre cada foto podés dibujar
+                <strong> señalizaciones</strong> (flechas, círculos, recuadros, números y textos) para marcar lo importante. La foto original no se modifica y las marcas se pueden
+                editar. Todo sale en el PDF del problema, junto con la descripción de qué se cambió.
+              </div>
+            </div>
+            <div className="var-row">
               <div className="var-name">Contención<br/><span className="var-sub">Acción inmediata</span></div>
               <div className="var-def">
                 Lo que hacés ya mismo para que el problema no siga afectando la producción (separar material, inspección al 100%, etc.),

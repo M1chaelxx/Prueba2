@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { ESTADOS, CATEGORIAS_6M, ESNO_DIM } from './problemas';
+import { renderAnnotatedDataUrl, photoSrc } from './annotate';
 
 const NAVY = [11, 31, 74], BLUE = [37, 99, 235], RED = [220, 38, 38], GREEN = [22, 163, 74], AMBER = [217, 119, 6], GRAY = [100, 116, 139], LIGHT = [243, 246, 251];
 const M = 14;
@@ -9,7 +10,7 @@ const fmtTs = ts => new Date(ts).toLocaleString('es-AR', { day: '2-digit', month
 
 export const TOOL_LABELS = {
   resumen: 'Resumen', esno: 'Es / No es', w2h: '5W2H', porques: '5 Porqués', ishikawa: 'Ishikawa (6M)',
-  pareto: 'Pareto', d8: '8D', acciones: 'Plan de acción', comentarios: 'Seguimiento',
+  pareto: 'Pareto', d8: '8D', acciones: 'Plan de acción', antes: 'Antes / Después', comentarios: 'Seguimiento',
 };
 
 const has = {
@@ -20,10 +21,16 @@ const has = {
   pareto: p => p.pareto.some(x => parseFloat(x.n) > 0),
   d8: p => Object.values(p.d8).some(Boolean) || p.descripcion || p.contencion || p.causaRaiz,
   acciones: p => p.acciones.length > 0,
+  antes: p => !!(p.antesDespues?.antes?.url || p.antesDespues?.despues?.url || p.antesDespues?.cambio),
   comentarios: p => (p.comentarios || []).length > 0,
 };
 
-export function exportProblemaPdf(p, only = null) {
+export async function exportProblemaPdf(p, only = null) {
+  // Fotos con sus señalizaciones ya dibujadas (se preparan antes de armar el PDF)
+  const ad = p.antesDespues || {};
+  const baImgs = (!only || only === 'antes')
+    ? await Promise.all(['antes', 'despues'].map(k => renderAnnotatedDataUrl(photoSrc(ad[k]?.url, 1400, true), ad[k]?.shapes)))
+    : [null, null];
   const landscapeFirst = only === 'ishikawa';
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: landscapeFirst ? 'landscape' : 'portrait' });
   const pages = [landscapeFirst ? 'l' : 'p'];
@@ -260,6 +267,45 @@ export function exportProblemaPdf(p, only = null) {
     }
   };
 
+  // ── Antes / Después ──
+  const secAntes = () => {
+    section('Antes y después', [13, 148, 136]);
+    const colW = (pw() - 2 * M - 6) / 2;
+    const maxH = 80;
+    const heights = ['antes', 'despues'].map((k, i) => {
+      const im = baImgs[i]; if (!im) return 30;
+      return Math.min(maxH, colW * (im.h / im.w));
+    });
+    const notes = ['antes', 'despues'].map(k => doc.splitTextToSize(ad[k]?.nota || '', colW - 2));
+    const blockH = 8 + Math.max(...heights) + 4 + Math.max(...notes.map(n => n.length)) * 4.2 + 4;
+    ensure(blockH + 22);
+    ['antes', 'despues'].forEach((k, i) => {
+      const x = M + i * (colW + 6);
+      doc.setFillColor(...(k === 'antes' ? RED : GREEN)); doc.roundedRect(x, y, colW, 6.5, 2, 2, 'F');
+      text(k === 'antes' ? 'ANTES' : 'DESPUÉS', x + colW / 2, y + 4.7, { bold: true, size: 9, color: [255, 255, 255], opts: { align: 'center' } });
+      const im = baImgs[i];
+      const h = heights[i];
+      if (im) {
+        const w = Math.min(colW, h * (im.w / im.h));
+        doc.addImage(im.data, 'JPEG', x + (colW - w) / 2, y + 8.5, w, h);
+        doc.setDrawColor(213, 221, 234); doc.setLineWidth(0.3); doc.rect(x + (colW - w) / 2, y + 8.5, w, h);
+      } else {
+        doc.setDrawColor(213, 221, 234); doc.roundedRect(x, y + 8.5, colW, 30, 2, 2);
+        text(ad[k]?.url ? '(no se pudo incluir la foto)' : '(sin foto)', x + colW / 2, y + 24, { italic: true, color: GRAY, opts: { align: 'center' } });
+      }
+      if (notes[i].length) text(notes[i], x + 1, y + 8.5 + h + 5, { size: 8.5 });
+    });
+    y += blockH;
+    if (ad.cambio) {
+      const lines = doc.splitTextToSize(ad.cambio, pw() - 2 * M - 8);
+      const bh = lines.length * 4.4 + 9; ensure(bh + 4);
+      doc.setFillColor(236, 253, 245); doc.setDrawColor(...GREEN); doc.setLineWidth(0.5); doc.roundedRect(M, y, pw() - 2 * M, bh, 2.5, 2.5, 'FD');
+      text('QUÉ SE CAMBIÓ', M + 4, y + 5, { bold: true, size: 7.5, color: GREEN });
+      text(lines, M + 4, y + 9.5, { size: 9 });
+      y += bh + 6;
+    }
+  };
+
   const secComentarios = () => {
     section('Seguimiento del equipo', GRAY);
     tbl({
@@ -272,7 +318,7 @@ export function exportProblemaPdf(p, only = null) {
 
   const SECTIONS = [
     ['esno', secEsNo], ['w2h', sec5w2h], ['porques', secPorques], ['ishikawa', secIshikawa],
-    ['pareto', secPareto], ['d8', sec8d], ['acciones', secAcciones], ['comentarios', secComentarios],
+    ['pareto', secPareto], ['d8', sec8d], ['acciones', secAcciones], ['antes', secAntes], ['comentarios', secComentarios],
   ];
   let backToPortrait = false;
   SECTIONS.forEach(([k, fn]) => {

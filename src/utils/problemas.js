@@ -34,7 +34,7 @@ export const ESNO_DIM = [
 // Completa campos nuevos en problemas guardados antes de que existieran
 export function withDefaults(p) {
   const d = newProblema();
-  return { ...d, ...p, w2h: { ...d.w2h, ...p.w2h }, d8: { ...d.d8, ...p.d8 }, esno: { ...d.esno, ...p.esno }, ishikawa: { ...d.ishikawa, ...p.ishikawa }, pareto: p.pareto || [], media: p.media || [] };
+  return { ...d, ...p, w2h: { ...d.w2h, ...p.w2h }, d8: { ...d.d8, ...p.d8 }, esno: { ...d.esno, ...p.esno }, ishikawa: { ...d.ishikawa, ...p.ishikawa }, pareto: p.pareto || [], media: p.media || [], antesDespues: { ...d.antesDespues, ...p.antesDespues } };
 }
 
 export function newProblema(base = {}) {
@@ -51,6 +51,7 @@ export function newProblema(base = {}) {
     ishikawa: Object.fromEntries(CATEGORIAS_6M.map(c => [c, []])),
     pareto: [],
     media: [],
+    antesDespues: { antes: null, despues: null, cambio: '' },
     w2h: { que: '', porque: '', donde: '', cuando: '', quien: '', como: '', cuanto: '' },
     esno: Object.fromEntries(ESNO_DIM.map(d => [d.id, { es: '', no: '' }])),
     d8: { d1: '', escape: '', d5: '', d6: '', d7: '', d8: '' },
@@ -74,7 +75,9 @@ export async function saveProblema(p) {
   if (!firebaseReady) {
     const data = clean({ ...p, actualizado: Date.now() }); writeLS([data, ...readLS().filter(x => x.id !== p.id)]); return; }
   // En la nube solo viajan links (las fotos guardadas solo en el dispositivo no se sincronizan)
-  await setDoc(doc(db, COL, p.id), clean({ ...p, media: cloudOnly(p.media), actualizado: Date.now() }));
+  const noLocal = slot => (slot && slot.url?.startsWith('data:') ? { ...slot, url: '' } : slot);
+  const ad = p.antesDespues ? { ...p.antesDespues, antes: noLocal(p.antesDespues.antes), despues: noLocal(p.antesDespues.despues) } : p.antesDespues;
+  await setDoc(doc(db, COL, p.id), clean({ ...p, media: cloudOnly(p.media), antesDespues: ad, actualizado: Date.now() }));
 }
 
 export async function deleteProblema(id) {
