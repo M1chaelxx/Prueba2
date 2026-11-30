@@ -39,6 +39,23 @@ function Main() {
   const [draft, setDraft] = useState(null);
   const studyRef = useRef(null); studyRef.current = study;
 
+  // Salir al menú con un estudio en curso: se borra todo (con aviso previo)
+  const hasMeasurements = () => !!draft && (
+    Object.values(draft.meds || {}).some(pm => Object.values(pm || {}).some(t => t?.length)) ||
+    Object.values(draft.puestoRec || {}).some(t => t?.length)
+  );
+  const hasConfig = () => !!study && (study.puestos.length > 1 || study.puestos.some(p => p.acciones.length || getMedia(p).length));
+  const leaveToMenu = () => {
+    if (hasMeasurements() || hasConfig()) {
+      const msg = hasMeasurements()
+        ? 'Si salís al menú se borrarán todas las mediciones realizadas hasta el momento y la configuración del estudio.\n\n¿Querés salir igual?'
+        : 'Si salís al menú se borrará la configuración del estudio en curso (puestos y acciones).\n\n¿Querés salir igual?';
+      if (!window.confirm(msg)) return;
+    }
+    setStudy(null); setDraft(null); setResult(null); setFromSaved(false); setPrefill(null);
+    setScreen('home');
+  };
+
   // Cuando una subida termina (aunque estés en otra pantalla), el archivo se agrega a su puesto
   useEffect(() => {
     setPuestoHandler((puestoId, item) => {
@@ -68,7 +85,7 @@ function Main() {
   if (screen === 'diag') return <DiagScreen onBack={() => setScreen('home')} />;
   if (screen === 'instructivo') return <InstructivoScreen onBack={() => setScreen('home')} />;
   if (screen === 'setup') {
-    return <SetupScreen initial={study} onBack={() => setScreen('home')} onNext={s => { if (!study) setDraft(null); setStudy(s); setScreen('editor'); }} />;
+    return <SetupScreen initial={study} onBack={leaveToMenu} onNext={s => { if (!study) setDraft(null); setStudy(s); setScreen('editor'); }} />;
   }
   if (screen === 'editor') {
     return <PuestosEditor study={study} onChange={setStudy} onBack={() => setScreen('setup')} onStart={() => setScreen('study')} />;

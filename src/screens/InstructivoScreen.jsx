@@ -85,7 +85,7 @@ export default function InstructivoScreen({ onBack }) {
           <Row name="Formato MM:SS:CC" sub="Minutos : segundos : centésimas">
             Ejemplo: <code className="mono-ex">02:34:07</code> = 2 min, 34 s y 7 centésimas = 154,07 segundos.
           </Row>
-          <p style={{ marginTop: 8 }}><strong>Autoguardado:</strong> si volvés a Config para agregar un puesto, lo medido y los comentarios se conservan mientras no cierres ni recargues la página.</p>
+          <p style={{ marginTop: 8 }}><strong>Autoguardado:</strong> si volvés a Config para agregar un puesto, lo medido y los comentarios se conservan mientras no cierres ni recargues la página. <strong>Si salís al menú principal</strong>, la app te avisa y, si aceptás, se borran las mediciones y la configuración del estudio en curso: para conservarlas, antes tocá 💾 Guardar estudio en Resultados.</p>
         </Sec>
 
         <Sec icon="🎯" title="3. Confiabilidad: ¿cuántas tomas necesito?">
