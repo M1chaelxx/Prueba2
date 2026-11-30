@@ -3,6 +3,7 @@ import { fmtTimer, fmtDate, fmtClock } from '../utils/timer';
 import { saveStudy } from '../utils/sync';
 import { cloudOnly, getMedia } from '../utils/cloudinary';
 import MediaStrip from '../components/MediaStrip';
+import Yamazumi from '../components/Yamazumi';
 import { buildXlsx, downloadXlsx } from '../utils/xlsx';
 import { reliability, getPrecision, reliabilityLabel, reliabilityShort } from '../utils/stats';
 import { exportEstudioPdf } from '../utils/estudioPdf';
@@ -119,54 +120,6 @@ export default function ResultsScreen({ study, result, onBack, onNew, onProblema
 
   const elemGrid = '28px 1fr 68px 68px 88px 52px';
 
-  // Gráfico de barras T Real vs Takt Time
-  const BarChart = ({ rows, taktTime, isMobileView }) => {
-    if (!taktTime || rows.length === 0) return null;
-    const maxVal = Math.max(...rows.map(r => r.realTot), taktTime);
-    const scale = isMobileView ? 100 / maxVal : 200 / maxVal;
-    const leftMargin = isMobileView ? 30 : 45;
-    const chartW = Math.max(isMobileView ? 300 : 640, rows.length * (isMobileView ? 40 : 70) + leftMargin + 20);
-    const barW = (chartW - leftMargin - 20) / rows.length;
-    const chartH = isMobileView ? 200 : 280;
-    const baseY = isMobileView ? 160 : 260;
-
-    return (
-      <svg width="100%" height={chartH} viewBox={`0 0 ${chartW} ${chartH}`} style={{ marginTop: '12px' }} xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
-        <text x={isMobileView ? 10 : 20} y={isMobileView ? 14 : 20} fontSize={isMobileView ? "10" : "13"} fontWeight="600" fill="var(--text)">T Real vs Takt</text>
-        {/* Línea de Takt Time */}
-        {taktTime * scale > 0 && (
-          <>
-            <line x1={leftMargin} y1={baseY - taktTime * scale} x2={chartW - 10} y2={baseY - taktTime * scale} stroke="#ef4444" strokeWidth="2" strokeDasharray="4,2" />
-            <text x={chartW - (isMobileView ? 30 : 50)} y={baseY - taktTime * scale - 4} fontSize={isMobileView ? "7" : "9"} fill="#ef4444" fontWeight="600">TT</text>
-          </>
-        )}
-        {/* Barras */}
-        {rows.map((r, i) => {
-          const barW2 = isMobileView ? 18 : 28;
-          const x = leftMargin + i * barW + barW / 2 - barW2 / 2;
-          const h = Math.max(3, r.realTot * scale);
-          const isOver = r.realTot > taktTime;
-          return (
-            <g key={r.puesto.id}>
-              <rect x={x} y={baseY - h} width={barW2} height={h} fill={isOver ? '#fca5a5' : '#86efac'} rx="1" opacity="0.95" />
-              <text x={x + barW2 / 2} y={baseY + (isMobileView ? 12 : 14)} fontSize={isMobileView ? "6" : "8"} textAnchor="middle" fill="var(--text)" fontWeight="500">
-                P{String(r.num).padStart(2, '0')}
-              </text>
-              {!isMobileView && (
-                <text x={x + barW2 / 2} y={baseY - h - 5} fontSize="9" textAnchor="middle" fill="var(--text)" fontWeight="600">
-                  {r.realTot.toFixed(1)}s
-                </text>
-              )}
-            </g>
-          );
-        })}
-        {/* Ejes */}
-        <line x1={leftMargin - 2} y1={isMobileView ? 30 : 40} x2={leftMargin - 2} y2={baseY} stroke="var(--border)" strokeWidth="1" />
-        <line x1={leftMargin - 5} y1={baseY} x2={chartW - 8} y2={baseY} stroke="var(--border)" strokeWidth="1" />
-      </svg>
-    );
-  };
-
   return (
     <div className="screen results-screen">
 
@@ -250,15 +203,12 @@ export default function ResultsScreen({ study, result, onBack, onNew, onProblema
           <div className="stat"><span className="stat-lbl">T Normal prom total</span><span className="stat-val">{gNorm.toFixed(2)}s</span></div>
         </section>
 
-        {/* ── Gráfico de barras ── */}
-        {study.taktTime && (
-          <section className="card" style={{ padding: '20px 12px' }}>
-            <BarChart rows={rows} taktTime={study.taktTime} isMobileView={isMobile} />
-            <p className="hint" style={{ marginTop: '12px', fontSize: '0.8rem' }}>
-              🟢 Verde = dentro del Takt Time. 🔴 Rojo = supera el Takt Time (cuello de botella).
-            </p>
-          </section>
-        )}
+        {/* ── Yamazumi / balanceo de línea ── */}
+        <section className="card" style={{ padding: '18px 14px' }}>
+          <h2 style={{ marginBottom: 6 }}>Yamazumi · balanceo de línea</h2>
+          <Yamazumi rows={rows} taktTime={study.taktTime} />
+          {!rows.some(r => r.realTot > 0) && <p className="hint">Todavía no hay tiempos medidos para graficar.</p>}
+        </section>
 
         {/* ── Por puesto / por elemento ── */}
         {rows.map(r => (

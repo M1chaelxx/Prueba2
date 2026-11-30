@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { genId } from '../utils/id';
 import MediaPicker from '../components/MediaPicker';
 import { getMedia, visibleMedia, mediaWord } from '../utils/cloudinary';
+import { TIPOS_ACC, tipoOf } from '../utils/yamazumi';
 import { savePuestoTemplate, loadPuestosTemplates, deletePuestoTemplate } from '../utils/sync';
 
 export default function PuestosEditor({ study, onChange, onBack, onStart }) {
@@ -39,7 +40,7 @@ export default function PuestosEditor({ study, onChange, onBack, onStart }) {
 
   const addAccion = () => {
     updatePuesto(sel.id, {
-      acciones: [...sel.acciones, { id: genId(), desc: '', cant: 1, tstd: '' }],
+      acciones: [...sel.acciones, { id: genId(), desc: '', cant: 1, tstd: '', tipo: '' }],
     });
   };
 
@@ -168,9 +169,19 @@ export default function PuestosEditor({ study, onChange, onBack, onStart }) {
                 {sel.acciones.length === 0 ? (
                   <p className="hint" style={{ paddingTop: 8 }}>Sin acciones todavía. Agregá las operaciones de este puesto.</p>
                 ) : (
+                  <>
+                  <details className="tipo-help">
+                    <summary>💡 ¿Cómo clasificar las acciones? (para el gráfico Yamazumi)</summary>
+                    <ul>
+                      <li><b style={{ color: '#16a34a' }}>Valor agregado (VA):</b> transforma el producto y el cliente pagaría por ello. Ej: soldar, ensamblar, atornillar.</li>
+                      <li><b style={{ color: '#f59e0b' }}>Necesaria sin valor (NNVA):</b> hace falta hoy pero no agrega valor. Ej: inspeccionar, ajustar, transportar, registrar datos.</li>
+                      <li><b style={{ color: '#dc2626' }}>Desperdicio (NVA):</b> se puede eliminar. Ej: esperas, buscar herramientas, retrabajo, movimientos innecesarios.</li>
+                    </ul>
+                    <p>Es opcional: lo que no clasifiques aparece en gris en el gráfico.</p>
+                  </details>
                   <div className="acc-table">
                     <div className="acc-row head">
-                      <span>#</span><span>DESCRIPCIÓN</span><span></span>
+                      <span>#</span><span>DESCRIPCIÓN</span><span>CLASIFICACIÓN</span><span></span>
                     </div>
                     {sel.acciones.map((a, i) => (
                       <div className="acc-row" key={a.id}>
@@ -180,6 +191,15 @@ export default function PuestosEditor({ study, onChange, onBack, onStart }) {
                           onChange={e => updateAccion(a.id, { desc: e.target.value })}
                           placeholder="Descripción de la acción"
                         />
+                        <select
+                          className="acc-tipo"
+                          value={a.tipo || ''}
+                          onChange={e => updateAccion(a.id, { tipo: e.target.value })}
+                          style={{ borderLeft: `5px solid ${tipoOf(a.tipo).color}` }}
+                          aria-label="Clasificación de la acción"
+                        >
+                          {TIPOS_ACC.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+                        </select>
                         <span className="acc-btns">
                           <button onClick={() => moveAccion(i, -1)} disabled={i === 0}>↑</button>
                           <button onClick={() => moveAccion(i, 1)} disabled={i === sel.acciones.length - 1}>↓</button>
@@ -188,6 +208,7 @@ export default function PuestosEditor({ study, onChange, onBack, onStart }) {
                       </div>
                     ))}
                   </div>
+                  </>
                 )}
               </div>
             </div>

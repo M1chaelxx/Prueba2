@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable';
 import { fmtTimer, fmtDate, fmtClock } from './timer';
 import { getMedia, imageSrc, blobToDataUrl } from './cloudinary';
 import { reliabilityShort } from './stats';
+import { buildYamazumi, TIPOS_ACC, tipoOf } from './yamazumi';
 
 // Descarga la primera foto de cada puesto para incluirla en el PDF (si falla, se omite)
 async function loadPuestoImage(puesto) {
@@ -67,28 +68,52 @@ export async function exportEstudioPdf({ study, rows, totals, meds, normTakes, n
   });
   y += 30;
 
-  /* ── Gráfico T Real vs Takt ── */
-  if (rows.length) {
-    const h = 52, x0 = M + 8, wC = PW - 2 * M - 10;
-    text('T Real por puesto vs Takt Time', M, y, { bold: true, size: 10, color: NAVY }); y += 3;
-    const base = y + h, top = y + 4;
-    const max = Math.max(...rows.map(r => r.realTot), taktTime || 0, 1);
-    const sc = (base - top - 4) / max;
-    doc.setDrawColor(200, 208, 220); doc.setLineWidth(0.3); doc.line(x0, base, x0 + wC, base); doc.line(x0, top, x0, base);
-    const bw = wC / rows.length;
-    rows.forEach((r, i) => {
-      const bh = Math.max(0.6, r.realTot * sc), bx = x0 + i * bw + bw * 0.2, bwid = bw * 0.6;
-      const over = taktTime && r.realTot > taktTime;
-      doc.setFillColor(...(!r.realTot ? [210, 215, 225] : over ? RED : GREEN)); doc.roundedRect(bx, base - bh, bwid, bh, 0.8, 0.8, 'F');
-      if (r.realTot) text(`${r.realTot.toFixed(1)}`, bx + bwid / 2, base - bh - 1.5, { bold: true, size: 7.5, opts: { align: 'center' } });
-      text(pLabel(r), bx + bwid / 2, base + 4, { size: 7.5, color: GRAY, opts: { align: 'center' } });
+  /* ── Yamazumi: T Real por puesto, apilado por acción ── */
+  const Y = buildYamazumi(rows);
+  if (Y.bars.some(b => b.total > 0)) {
+    text('Yamazumi · balanceo de línea', M, y, { bold: true, size: 10, color: NAVY }); y += 3;
+    const h = 58, x0 = M + 9, wC = PW - 2 * M - 11;
+    const base = y + h, top = y + 5;
+    const max = Math.max(...Y.bars.map(b => b.total), taktTime || 0, 1) * 1.1;
+    const sc = (base - top) / max;
+    doc.setDrawColor(200, 208, 220); doc.setLineWidth(0.25);
+    const stepV = [1, 2, 5, 10, 20, 50, 100].find(v => max / v <= 6) || 100;
+    for (let v = 0; v <= max; v += stepV) {
+      doc.line(x0, base - v * sc, x0 + wC, base - v * sc);
+      text(`${v}s`, x0 - 1.5, base - v * sc + 1, { size: 6.5, color: GRAY, opts: { align: 'right' } });
+    }
+    const bw = wC / Y.bars.length;
+    Y.bars.forEach((b, i) => {
+      const bx = x0 + i * bw + bw * 0.18, bwid = bw * 0.64;
+      let acc = 0;
+      b.segs.forEach(g => {
+        const hh = g.s * sc, yy = base - (acc + g.s) * sc; acc += g.s;
+        doc.setFillColor(...tipoOf(g.tipo).rgb); doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.3);
+        doc.rect(bx, yy, bwid, hh, 'FD');
+        if (hh >= 4.2) text(clip(g.label, Math.max(5, Math.floor(bwid / 1.55))), bx + bwid / 2, yy + hh / 2 + 1, { size: 5.5, color: [255, 255, 255], bold: true, opts: { align: 'center' } });
+      });
+      const over = taktTime && b.total > taktTime;
+      if (b.total > 0) text(`${b.total.toFixed(1)}${over ? ' (sobre Takt)' : ''}`, bx + bwid / 2, base - b.total * sc - 1.5, { bold: true, size: 7.5, color: over ? RED : [30, 30, 30], opts: { align: 'center' } });
+      text(`P${String(b.num).padStart(2, '0')}`, bx + bwid / 2, base + 4, { bold: true, size: 7, opts: { align: 'center' } });
+      text(clip(b.nombre, 12), bx + bwid / 2, base + 7.5, { size: 6, color: GRAY, opts: { align: 'center' } });
     });
     if (taktTime) {
       const ty = base - taktTime * sc;
       doc.setDrawColor(...BLUE); doc.setLineWidth(0.6); doc.setLineDashPattern([2, 1.5], 0); doc.line(x0, ty, x0 + wC, ty); doc.setLineDashPattern([], 0);
-      text(`Takt ${taktTime}s`, x0 + wC, ty - 1.5, { bold: true, size: 7.5, color: BLUE, opts: { align: 'right' } });
+      text(`Takt ${taktTime}s`, x0 + wC, ty - 1.4, { bold: true, size: 7.5, color: BLUE, opts: { align: 'right' } });
     }
-    y = base + 11;
+    y = base + 12;
+    // leyenda con porcentajes
+    let lx = M;
+    TIPOS_ACC.filter(t => t.id || Y.pct.sin > 0).forEach(t => {
+      const k = t.id || 'sin';
+      const lab = `${t.label} ${Y.pct[k].toFixed(0)}%`;
+      doc.setFillColor(...t.rgb); doc.rect(lx, y - 2.6, 3.2, 3.2, 'F');
+      text(lab, lx + 4.6, y, { size: 7.5 });
+      lx += 4.6 + doc.getTextWidth(lab) + 6;
+    });
+    if (Y.balance != null) text(`Balanceo de línea: ${Y.balance.toFixed(0)}%`, PW - M, y, { bold: true, size: 8, color: NAVY, opts: { align: 'right' } });
+    y += 8;
   }
 
   /* ── Resumen por puesto ── */
@@ -150,16 +175,17 @@ export async function exportEstudioPdf({ study, rows, totals, meds, normTakes, n
       const pm = meds[r.puesto.id] || {};
       autoTable(doc, {
         startY: y, margin: { left: M, right: M + (imgW || 0) }, theme: 'grid',
-        head: [['#', 'Acción', 'T Real (s)', 'T Norm (s)', 'MM:SS:CC', 'Tomas', 'Conf.']],
-        body: r.acciones.map(a => [a.idx, a.desc || '(sin descripción)', a.realS != null ? a.realS.toFixed(2) : '—', a.tNorm != null ? a.tNorm.toFixed(2) : '—', a.avgMs != null ? fmtTimer(a.avgMs) : '—',
+        head: [['#', 'Acción', 'Clasif.', 'T Real (s)', 'T Norm (s)', 'MM:SS:CC', 'Tomas', 'Conf.']],
+        body: r.acciones.map(a => [a.idx, a.desc || '(sin descripción)', tipoOf(a.tipo).short === 'Sin clasificar' ? '—' : tipoOf(a.tipo).short, a.realS != null ? a.realS.toFixed(2) : '—', a.tNorm != null ? a.tNorm.toFixed(2) : '—', a.avgMs != null ? fmtTimer(a.avgMs) : '—',
           normTakes(pm[a.id]).length ? normTakes(pm[a.id]).map(t => (t.ms / 1000).toFixed(1)).join(' · ') : '—',
-          reliabilityShort(a.rel)]),
-        foot: [['', 'TOTAL DEL PUESTO', r.realTot.toFixed(2), r.tNormTot.toFixed(2), '', '', `${r.relOk}/${r.acciones.length}`]],
+          reliabilityShort(a.rel).replace('≥', '>=')]),
+        foot: [['', 'TOTAL DEL PUESTO', '', r.realTot.toFixed(2), r.tNormTot.toFixed(2), '', '', `${r.relOk}/${r.acciones.length}`]],
         styles: { fontSize: 8, cellPadding: 2, lineColor: [213, 221, 234] }, headStyles: { fillColor: GRAY, halign: 'center' },
         footStyles: { fillColor: LBLUE, textColor: NAVY, fontStyle: 'bold' }, alternateRowStyles: { fillColor: LIGHT },
-        columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { cellWidth: 34, halign: 'center', fontSize: 7.5 }, 6: { cellWidth: 14, halign: 'center', fontStyle: 'bold' } },
+        columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 2: { cellWidth: 14, halign: 'center', fontStyle: 'bold' }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'center' }, 6: { cellWidth: 28, halign: 'center', fontSize: 7.5 }, 7: { cellWidth: 13, halign: 'center', fontStyle: 'bold' } },
         didParseCell: d => {
-          if (d.section === 'body' && d.column.index === 6) { const st = r.acciones[d.row.index].rel.status; d.cell.styles.textColor = st === 'ok' ? GREEN : st === 'faltan' ? AMBER : RED; }
+          if (d.section === 'body' && d.column.index === 7) { const st = r.acciones[d.row.index].rel.status; d.cell.styles.textColor = st === 'ok' ? GREEN : st === 'faltan' ? AMBER : RED; }
+          if (d.section === 'body' && d.column.index === 2) d.cell.styles.textColor = tipoOf(r.acciones[d.row.index].tipo).rgb;
         },
       });
     }

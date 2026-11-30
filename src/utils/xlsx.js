@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { fmtTimer, fmtDate, fmtClock } from './timer';
+import { tipoOf, buildYamazumi } from './yamazumi';
 
 const NAVY = 'FF0B1F4A', BLUE = 'FF2563EB', LBLUE = 'FFE3EDFF', GRAYBG = 'FFF3F6FB', LINE = 'FFD5DDEA';
 const GREEN = 'FF16A34A', GREENBG = 'FFDCFCE7', RED = 'FFDC2626', REDBG = 'FFFEE2E2', GRAY = 'FF64748B', AMBERBG = 'FFFEF3C7', AMBER = 'FFB45309';
@@ -114,6 +115,16 @@ export async function buildXlsx({ study, rows, totals, meds, normTakes, now }) {
   styleRow(tot, { bold: true, bg: LBLUE, numFmts: { 4: '0.00', 5: '0.00' }, aligns: { 4: 'center', 5: 'center' } });
   tot.height = 22;
   rn += 2;
+  { // Clasificación del tiempo (Yamazumi)
+    const Y = buildYamazumi(rows);
+    if (Y.total > 0) {
+      ws.mergeCells(rn, 1, rn, 8);
+      const c = ws.getCell(rn, 1);
+      c.value = `Clasificación del tiempo medido · Valor agregado ${Y.pct.va.toFixed(0)}% · Necesaria sin valor ${Y.pct.nnva.toFixed(0)}% · Desperdicio ${Y.pct.nva.toFixed(0)}%${Y.pct.sin > 0 ? ` · Sin clasificar ${Y.pct.sin.toFixed(0)}%` : ''}${Y.balance != null ? `   |   Balanceo de línea ${Y.balance.toFixed(0)}%` : ''}`;
+      c.font = { name: FONT, bold: true, size: 10, color: { argb: NAVY } }; c.fill = fill(LBLUE); c.alignment = { vertical: 'middle', indent: 1 };
+      ws.getRow(rn).height = 24; rn += 2;
+    }
+  }
   ws.mergeCells(rn, 1, rn, 8);
   const note = ws.getCell(rn, 1);
   note.value = 'T Normal = T Real × (Valoración / 100).  Cuello de botella = T Real del puesto mayor al Takt Time.  Hoja "Detalle" por acción y "Tomas individuales" con cada medición.';
@@ -122,33 +133,34 @@ export async function buildXlsx({ study, rows, totals, meds, normTakes, now }) {
 
   /* ───────── Hoja 2: Detalle ───────── */
   const wd = wb.addWorksheet('Detalle', { views: [{ showGridLines: false, state: 'frozen', ySplit: 3 }] });
-  wd.columns = [{ width: 6 }, { width: 44 }, { width: 16 }, { width: 18 }, { width: 14 }, { width: 9 }, { width: 12 }, { width: 20 }, { width: 36 }];
-  band(wd, 1, 1, 9, `DETALLE POR PUESTO · ${modelo} · Línea ${study.linea}`, { size: 13, height: 28 });
+  wd.columns = [{ width: 6 }, { width: 44 }, { width: 22 }, { width: 16 }, { width: 18 }, { width: 14 }, { width: 9 }, { width: 12 }, { width: 20 }, { width: 36 }];
+  band(wd, 1, 1, 10, `DETALLE POR PUESTO · ${modelo} · Línea ${study.linea}`, { size: 13, height: 28 });
   wd.getRow(2).height = 6;
-  header(wd, 3, ['Nº', 'Acción', 'T Real prom (s)', 'T Normal prom (s)', 'MM:SS:CC', 'Tomas', 'Tomas necesarias', 'Confiabilidad', 'Comentario']);
+  header(wd, 3, ['Nº', 'Acción', 'Clasificación', 'T Real prom (s)', 'T Normal prom (s)', 'MM:SS:CC', 'Tomas', 'Tomas necesarias', 'Confiabilidad', 'Comentario']);
   let dn = 4;
   rows.forEach(r => {
     const est = estadoOf(r);
-    band(wd, dn, 1, 9, `${pLabel(r)}${r.puesto.operario ? `   ·   Operario: ${r.puesto.operario}` : ''}   ·   ${est.t}`, { bg: BLUE, size: 11, height: 22 });
+    band(wd, dn, 1, 10, `${pLabel(r)}${r.puesto.operario ? `   ·   Operario: ${r.puesto.operario}` : ''}   ·   ${est.t}`, { bg: BLUE, size: 11, height: 22 });
     dn++;
     if (r.pModo === 'puesto') {
       const row = wd.getRow(dn);
-      row.values = ['', 'Puesto completo', r.realTot ? +r.realTot.toFixed(2) : null, r.tNormTot ? +r.tNormTot.toFixed(2) : null, r.realTot ? fmtTimer(r.realTot * 1000) : '', r.pTakes.length, r.relP.nReq ?? '', relText(r.relP), r.comment || ''];
-      styleRow(row, { numFmts: { 3: '0.00', 4: '0.00' }, aligns: { 1: 'center', 3: 'center', 4: 'center', 5: 'center', 6: 'center', 7: 'center', 8: 'center' } });
-      relCell(row.getCell(8), r.relP);
+      row.values = ['', 'Puesto completo', '', r.realTot ? +r.realTot.toFixed(2) : null, r.tNormTot ? +r.tNormTot.toFixed(2) : null, r.realTot ? fmtTimer(r.realTot * 1000) : '', r.pTakes.length, r.relP.nReq ?? '', relText(r.relP), r.comment || ''];
+      styleRow(row, { numFmts: { 4: '0.00', 5: '0.00' }, aligns: { 1: 'center', 3: 'center', 4: 'center', 5: 'center', 6: 'center', 7: 'center', 8: 'center', 9: 'center' } });
+      relCell(row.getCell(9), r.relP);
       row.height = 20; dn++;
     } else {
       r.acciones.forEach((a, i) => {
         const row = wd.getRow(dn);
-        row.values = [a.idx, a.desc || '(sin descripción)', a.realS != null ? +a.realS.toFixed(2) : null, a.tNorm != null ? +a.tNorm.toFixed(2) : null, a.avgMs != null ? fmtTimer(a.avgMs) : '', a.nTakes, a.rel.nReq ?? '', relText(a.rel), i === 0 ? (r.comment || '') : ''];
-        styleRow(row, { zebra: i % 2 === 1, numFmts: { 3: '0.00', 4: '0.00' }, aligns: { 1: 'center', 3: 'center', 4: 'center', 5: 'center', 6: 'center', 7: 'center', 8: 'center' } });
-        relCell(row.getCell(8), a.rel);
-        if (a.realS == null) { row.getCell(3).value = '—'; row.getCell(4).value = '—'; row.getCell(3).font = row.getCell(4).font = { name: FONT, size: 10, color: { argb: GRAY } }; }
+        row.values = [a.idx, a.desc || '(sin descripción)', tipoOf(a.tipo).label, a.realS != null ? +a.realS.toFixed(2) : null, a.tNorm != null ? +a.tNorm.toFixed(2) : null, a.avgMs != null ? fmtTimer(a.avgMs) : '', a.nTakes, a.rel.nReq ?? '', relText(a.rel), i === 0 ? (r.comment || '') : ''];
+        styleRow(row, { zebra: i % 2 === 1, numFmts: { 4: '0.00', 5: '0.00' }, aligns: { 1: 'center', 3: 'center', 4: 'center', 5: 'center', 6: 'center', 7: 'center', 8: 'center', 9: 'center' } });
+        relCell(row.getCell(9), a.rel);
+        { const tc = row.getCell(3); const hex = 'FF' + tipoOf(a.tipo).color.slice(1).toUpperCase(); tc.font = { name: FONT, size: 10, bold: true, color: { argb: hex } }; }
+        if (a.realS == null) { row.getCell(4).value = '—'; row.getCell(5).value = '—'; row.getCell(4).font = row.getCell(5).font = { name: FONT, size: 10, color: { argb: GRAY } }; }
         row.height = 20; dn++;
       });
       const t = wd.getRow(dn);
-      t.values = ['', 'TOTAL DEL PUESTO', +r.realTot.toFixed(2), +r.tNormTot.toFixed(2), '', '', '', `${r.relOk}/${r.acciones.length} confiables`, ''];
-      styleRow(t, { bold: true, bg: LBLUE, numFmts: { 3: '0.00', 4: '0.00' }, aligns: { 3: 'center', 4: 'center' } });
+      t.values = ['', 'TOTAL DEL PUESTO', '', +r.realTot.toFixed(2), +r.tNormTot.toFixed(2), '', '', '', `${r.relOk}/${r.acciones.length} confiables`, ''];
+      styleRow(t, { bold: true, bg: LBLUE, numFmts: { 4: '0.00', 5: '0.00' }, aligns: { 4: 'center', 5: 'center' } });
       t.height = 22; dn++;
     }
     wd.getRow(dn).height = 8; dn++;
