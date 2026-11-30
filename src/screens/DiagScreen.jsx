@@ -36,17 +36,18 @@ export default function DiagScreen({ onBack }) {
   const [rows, setRows] = useState([]);
   const [running, setRunning] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [detail, setDetail] = useState(false);
 
   const run = useCallback(async () => {
     setRunning(true); setRows([]); setCopied(false);
     const out = [];
     const add = (label, r, hint) => { out.push({ label, ...r, hint }); setRows([...out]); };
 
-    add('Conexión a internet del dispositivo', { ok: navigator.onLine, ms: 0, err: navigator.onLine ? '' : 'sin red' });
-    add('Base de datos (Firebase)', await reach('https://firestore.googleapis.com/'), 'Sin esto no se sincronizan estudios ni problemas.');
-    add('Cloudinary · subir archivos (api.cloudinary.com)', await reach('https://api.cloudinary.com/'), 'Sin esto no se pueden subir fotos.');
-    add('Cloudinary · ver archivos (res.cloudinary.com)', await reach('https://res.cloudinary.com/'), 'Sin esto no se ven las fotos guardadas.');
-    add('Imagen de prueba pública de Cloudinary', await loadImg('https://res.cloudinary.com/demo/image/upload/w_120/sample.jpg'), 'Prueba que el navegador pueda mostrar imágenes de Cloudinary.');
+    add('Internet', { ok: navigator.onLine, ms: 0, err: navigator.onLine ? '' : 'sin red' });
+    add('Base de datos (estudios y problemas)', await reach('https://firestore.googleapis.com/'), 'Sin esto no se sincronizan estudios ni problemas.');
+    add('Subir fotos', await reach('https://api.cloudinary.com/'), 'Sin esto no se pueden subir fotos.');
+    add('Ver fotos', await reach('https://res.cloudinary.com/'), 'Sin esto no se ven las fotos guardadas.');
+    add('Mostrar imágenes', await loadImg('https://res.cloudinary.com/demo/image/upload/w_120/sample.jpg'), 'Prueba que el navegador pueda mostrar imágenes de Cloudinary.');
 
     // Una foto real guardada en tus problemas
     let photo = null;
@@ -58,9 +59,9 @@ export default function DiagScreen({ onBack }) {
       if (finished) { try { un?.(); } catch { /* ignore */ } }
     });
     if (photo) {
-      add('Tu foto guardada · versión original', await loadImg(photo.url), 'Es la foto tal como se subió.');
-      add('Tu foto guardada · versión optimizada (la que usa la app)', await loadImg(thumbSrc(photo)), 'Es la miniatura que muestra la app.');
-    } else add('Tu foto guardada', { ok: true, ms: 0, err: 'no hay fotos en problemas para probar' });
+      add('Tus fotos guardadas', await loadImg(photo.url), 'Es la foto tal como se subió.');
+      add('Tus fotos guardadas (versión liviana)', await loadImg(thumbSrc(photo)), 'Es la miniatura que muestra la app.');
+    } else add('Tus fotos guardadas', { ok: true, ms: 0, err: 'no hay fotos para probar' });
     setRunning(false);
   }, []);
 
@@ -82,26 +83,28 @@ export default function DiagScreen({ onBack }) {
       </header>
       <div className="prob-body">
         <div className="card form-card">
+          {!running && (
+            <p className={`diag-sum ${failed.length ? 'bad' : 'ok'}`}>
+              {failed.length ? `⚠ ${failed.length} cosa${failed.length > 1 ? 's' : ''} no responde${failed.length > 1 ? 'n' : ''} en este dispositivo.` : '✓ Todo funciona bien en este dispositivo.'}
+            </p>
+          )}
+          {running && <p className="hint">Probando… (puede tardar unos segundos)</p>}
           {rows.map((r, i) => (
             <div className={`diag-row ${r.ok ? 'ok' : 'bad'}`} key={i}>
               <span className="diag-ico">{r.ok ? '✓' : '✗'}</span>
               <div>
                 <strong>{r.label}</strong>
-                <small>{r.ok ? `${r.ms ? `${r.ms} ms` : ''}${r.err ? ` · ${r.err}` : ''}` : `${r.err || 'falló'} — ${r.hint || ''}`}</small>
+                {!r.ok && <small>{r.hint || 'No responde'}</small>}
+                {detail && <small className="diag-tech">{r.ms ? `${r.ms} ms` : ''}{r.err ? ` · ${r.err}` : ''}</small>}
               </div>
             </div>
           ))}
-          {running && <p className="hint">Probando… (puede tardar unos segundos)</p>}
-          {!running && (
-            <p className={`diag-sum ${failed.length ? 'bad' : 'ok'}`}>
-              {failed.length ? `⚠ ${failed.length} prueba${failed.length > 1 ? 's' : ''} fallaron. Es probable que la red o el navegador de este dispositivo bloquee ese sitio.` : '✓ Todo responde bien en este dispositivo.'}
-            </p>
-          )}
           <div className="pdf-actions">
             <button className="ghost-btn" onClick={run} disabled={running}>↻ Repetir pruebas</button>
             <button className="ghost-btn" onClick={copy} disabled={running}>{copied ? '✓ Copiado' : '📋 Copiar resultado'}</button>
+            <button className="ghost-btn" onClick={() => setDetail(!detail)}>{detail ? 'Ocultar detalles' : 'Ver detalles técnicos'}</button>
           </div>
-          <p className="hint">Si falla, mandame el resultado copiado (o una captura de esta pantalla).</p>
+          {!!failed.length && <p className="hint">Copiá el resultado y mandáselo a quien administra la app.</p>}
         </div>
       </div>
     </div>

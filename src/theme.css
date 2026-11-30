@@ -574,3 +574,4 @@ input::placeholder, textarea::placeholder { color: var(--text2); opacity: .7; }
 .diag-sum { font-weight: 700; padding: 10px 12px; border-radius: 12px; }
 .diag-sum.ok { background: var(--ok-bg); color: var(--ok); }
 .diag-sum.bad { background: var(--warn-bg); color: var(--warn); }
+.diag-tech { opacity: .75; font-size: .72rem; }
