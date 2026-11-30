@@ -17,8 +17,9 @@ const stripImages = study => ({
 export function subscribeStudies(onChange, onError) {
   if (!firebaseReady) { onError?.(new Error('firebase-not-configured')); return null; }
   const q = query(collection(db, COL), orderBy('timestamp', 'desc'), limit(50));
-  return onSnapshot(q,
-    snap => onChange(snap.docs.map(d => ({ ...d.data(), _docId: d.id }))),
+  // includeMetadataChanges: avisa si los datos vienen del servidor o solo de la memoria del navegador
+  return onSnapshot(q, { includeMetadataChanges: true },
+    snap => onChange(snap.docs.map(d => ({ ...d.data(), _docId: d.id, _pendingWrite: d.metadata.hasPendingWrites })), { fromCache: snap.metadata.fromCache }),
     err => { console.warn('Firestore sync error:', err); onError?.(err); }
   );
 }
@@ -29,14 +30,43 @@ const LS_TPL = 'puesto-templates';
 const readLS = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* cuota llena */ } };
 
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+// Guarda en la nube. Si no hay conexión, queda guardado SOLO en este dispositivo (pending) y se sube solo después.
+// Devuelve { pending: true } cuando quedó en el dispositivo.
 export async function saveStudy(entry) {
+  const toSave = { ...entry, study: stripImages(entry.study) };
   if (!firebaseReady) {
     const list = readLS(LS_STUDIES, []).filter(e => e.id !== entry.id);
-    writeLS(LS_STUDIES, [{ ...entry, study: stripImages(entry.study) }, ...list].slice(0, 50));
-    return;
+    writeLS(LS_STUDIES, [toSave, ...list].slice(0, 50));
+    return {};
   }
-  const toSave = { ...entry, study: stripImages(entry.study) };
-  await setDoc(doc(db, COL, String(entry.id)), toSave);
+  try {
+    await withTimeout(setDoc(doc(db, COL, String(entry.id)), toSave), 12000);
+    return {};
+  } catch (e) {
+    console.warn('No se pudo guardar en la nube; queda en este dispositivo:', e);
+    const list = readLS(LS_STUDIES, []).filter(x => x.id !== entry.id);
+    writeLS(LS_STUDIES, [{ ...toSave, pending: true }, ...list].slice(0, 50));
+    return { pending: true };
+  }
+}
+
+export const readPendingStudies = () => readLS(LS_STUDIES, []).filter(e => e.pending);
+export function removePendingStudy(id) { writeLS(LS_STUDIES, readLS(LS_STUDIES, []).filter(e => e.id !== id)); }
+
+// Sube a la nube los estudios que quedaron solo en este dispositivo. Devuelve cuántos subió.
+export async function flushPendingStudies() {
+  if (!firebaseReady) return 0;
+  let n = 0;
+  for (const e of readPendingStudies()) {
+    try {
+      const { pending, ...clean } = e; void pending;
+      await withTimeout(setDoc(doc(db, COL, String(e.id)), clean), 12000);
+      removePendingStudy(e.id); n++;
+    } catch { break; } // sigue sin conexión: se reintenta más tarde
+  }
+  return n;
 }
 
 export async function deleteStudy(id) {

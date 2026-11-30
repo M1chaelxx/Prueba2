@@ -42,12 +42,13 @@ export default function ResultsScreen({ study, result, onBack, onNew, onProblema
     if (!alreadySaved) {
       setSaving(true);
       try {
-        await saveStudy({
+        const saveRes = await saveStudy({
           id: Date.now(),
           timestamp: new Date().toISOString(),
           study: { ...study, puestos: study.puestos.map(p => ({ ...p, imagen: null, media: cloudOnly(p.media) })) },
           result,
         });
+        if (saveRes?.pending) window.alert('Sin conexión con la nube: el estudio quedó guardado SOLO en este dispositivo y se subirá automáticamente cuando haya conexión. Hasta entonces no lo verán tus compañeros.');
       } catch {
         setSaving(false);
         setExportMsg('⚠ No se pudo guardar el estudio. Revisá la conexión e intentá de nuevo.');

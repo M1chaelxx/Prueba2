@@ -55,7 +55,7 @@ export default function DiagScreen({ onBack }) {
       let finished = false, un = null;
       const finish = list => { if (finished) return; finished = true; clearTimeout(t); try { un?.(); } catch { /* ignore */ } photo = firstPhoto(list || []); resolve(); };
       const t = setTimeout(() => finish([]), 6000);
-      un = subscribeProblemas(l => finish(l), () => finish([]));
+      un = subscribeProblemas((l, meta) => { if (!meta?.fromCache) finish(l); }, () => finish([]));
       if (finished) { try { un?.(); } catch { /* ignore */ } }
     });
     if (photo) {

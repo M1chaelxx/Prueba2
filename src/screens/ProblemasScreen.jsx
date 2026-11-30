@@ -142,7 +142,7 @@ function Lista({ problemas, onOpen, onNew, onBack, status }) {
         <button className="ghost-btn" onClick={onBack}>← Menú</button>
         <div className="grow">
           <h1>Problemas y Análisis</h1>
-          <p className="subtitle">{status === 'ok' ? '☁ Sincronizado con el equipo' : status === 'local' ? 'Guardado solo en este dispositivo' : '⚠ Sin conexión'}</p>
+          <p className="subtitle">{status === 'ok' ? '☁ Sincronizado con el equipo' : status === 'local' ? 'Guardado solo en este dispositivo' : status === 'connecting' ? '🔄 Conectando…' : '⚠ Sin conexión con la nube: lo que cargues no se comparte'}</p>
         </div>
         <button className="primary-btn" onClick={() => onNew()}>+ Nuevo problema</button>
       </header>
@@ -246,7 +246,7 @@ function Detalle({ problema, onBack, onDeleted, isNew }) {
     try {
       await saveProblema({ ...p, creador: p.creador || user });
       setDirty(false); setRemoteNew(false); flash('✓ Guardado');
-    } catch { flash('⚠ No se pudo guardar. Revisá la conexión.'); }
+    } catch { flash('⚠ No se pudo confirmar el guardado: sin conexión con la nube. Probá el Diagnóstico de conexión.'); }
     setSaving(false);
   };
 
@@ -585,11 +585,17 @@ export default function ProblemasScreen({ onBack, prefill }) {
   const [draft, setDraft] = useState(null);
 
   useEffect(() => {
+    // "Sincronizado" solo cuando los datos llegaron del servidor (no de la memoria del navegador)
+    const t = firebaseReady ? setTimeout(() => setStatus(x => (x === 'ok' ? x : 'offline')), 10000) : null;
     const unsub = subscribeProblemas(
-      list => { setProblemas(list); setStatus(firebaseReady ? 'ok' : 'local'); },
-      () => setStatus('offline')
+      (list, meta) => {
+        setProblemas(list);
+        if (!firebaseReady) setStatus('local');
+        else if (!meta?.fromCache) { setStatus('ok'); clearTimeout(t); }
+      },
+      () => { setStatus('offline'); clearTimeout(t); }
     );
-    return () => unsub && unsub();
+    return () => { clearTimeout(t); unsub && unsub(); };
   }, []);
 
   // Al guardar un problema nuevo, pasa a abrirse desde la lista (ya con datos en vivo)

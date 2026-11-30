@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { subscribeStudies, deleteStudy } from '../utils/sync';
+import { subscribeStudies, deleteStudy, readPendingStudies, removePendingStudy, flushPendingStudies } from '../utils/sync';
 import { firebaseReady } from '../firebase';
 
 function loadLocal() {
@@ -26,7 +26,6 @@ function calcEff(study, result) {
 }
 
 export default function HomeScreen({ onStudy, onInstructivo, onProblemas, onDiag, onViewSaved }) {
-  const [saved, setSaved] = useState(loadLocal);
   const [installEvt, setInstallEvt] = useState(null);
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone;
 
@@ -44,24 +43,45 @@ export default function HomeScreen({ onStudy, onInstructivo, onProblemas, onDiag
   };
 
   const [sync, setSync] = useState(firebaseReady ? 'connecting' : 'local');
+  const [cloud, setCloud] = useState([]);
+  const [pending, setPending] = useState(() => (firebaseReady ? readPendingStudies() : []));
+  const [flushed, setFlushed] = useState(0);
 
   useEffect(() => {
     if (!firebaseReady) return;
+    // Solo se muestra "Sincronizado" cuando los datos llegaron del servidor (no de la memoria del navegador)
+    const t = setTimeout(() => setSync(s => (s === 'ok' ? s : 'offline')), 10000);
     const unsub = subscribeStudies(
-      list => { setSaved(list); setSync('ok'); },
-      () => { setSaved(loadLocal()); setSync('offline'); }
+      (list, meta) => {
+        setCloud(list);
+        if (!meta?.fromCache) { setSync('ok'); clearTimeout(t); }
+      },
+      () => { setSync('offline'); clearTimeout(t); }
     );
-    return () => { unsub && unsub(); };
+    return () => { clearTimeout(t); unsub && unsub(); };
   }, []);
 
+  // Al haber conexión, se suben solos los estudios que quedaron guardados solo en este dispositivo
+  useEffect(() => {
+    if (sync !== 'ok' || !pending.length) return;
+    flushPendingStudies().then(n => { if (n) { setFlushed(n); setPending(readPendingStudies()); } });
+  }, [sync]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cloudIds = new Set(cloud.map(c => c.id));
+  const saved = firebaseReady
+    ? [...pending.filter(p => !cloudIds.has(p.id)), ...cloud]
+    : loadLocal();
+
   const remove = async id => {
-    if (firebaseReady) {
-      try { await deleteStudy(id); return; } catch { /* cae a local */ }
+    if (!firebaseReady) {
+      const next = loadLocal().filter(s => s.id !== id);
+      try { localStorage.setItem('saved-studies', JSON.stringify(next)); } catch { /* ignore */ }
+      setLocalTick(x => x + 1); return;
     }
-    const next = saved.filter(s => s.id !== id);
-    setSaved(next);
-    try { localStorage.setItem('saved-studies', JSON.stringify(next)); } catch { /* ignore */ }
+    if (pending.some(p => p.id === id)) { removePendingStudy(id); setPending(readPendingStudies()); return; }
+    try { await deleteStudy(id); } catch { /* sin conexión */ }
   };
+  const [, setLocalTick] = useState(0);
 
   return (
     <div className="screen home-screen">
@@ -75,7 +95,7 @@ export default function HomeScreen({ onStudy, onInstructivo, onProblemas, onDiag
           <div className={`sync-badge ${sync}`}>
             {sync === 'connecting' && '🔄 Conectando…'}
             {sync === 'ok' && '☁ Sincronizado'}
-            {sync === 'offline' && '⚠ Sin conexión'}
+            {sync === 'offline' && '⚠ Sin conexión con la nube'}
           </div>
         )}
       </header>
@@ -112,6 +132,14 @@ export default function HomeScreen({ onStudy, onInstructivo, onProblemas, onDiag
           <span className="hc-arrow">→</span>
         </button>
 
+        {sync === 'offline' && (
+          <div className="offline-note" role="alert">
+            ⚠ Este dispositivo no logra conectarse con la nube. Lo que mides o guardás <strong>no se comparte con el equipo</strong> hasta que haya conexión.
+            Probá en <button type="button" className="diag-link" onClick={onDiag}>🔧 Diagnóstico de conexión</button>.
+          </div>
+        )}
+        {flushed > 0 && <div className="ok-note" role="status">☁ Se subieron {flushed} estudio{flushed > 1 ? 's' : ''} que estaban solo en este dispositivo.</div>}
+
         {saved.length > 0 && (
           <div className="saved-section">
             <h3 className="saved-title">📂 Estudios guardados ({saved.length})</h3>
@@ -128,6 +156,7 @@ export default function HomeScreen({ onStudy, onInstructivo, onProblemas, onDiag
                         <span className="sc-model">{e.study?.modelo} {e.study?.capacidad} · {e.study?.linea}</span>
                         <span className="sc-date">{dateStr} {timeStr}</span>
                       </div>
+                      {(e.pending || e._pendingWrite) && <div className="sc-pending">📵 Solo en este dispositivo · se subirá cuando haya conexión</div>}
                       <div className="sc-meta">
                         <span>Analista: {e.study?.analista}</span>
                         {e.study?.taktTime && <span> · TT: {e.study.taktTime}s</span>}

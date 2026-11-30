@@ -618,3 +618,7 @@ input::placeholder, textarea::placeholder { color: var(--text2); opacity: .7; }
   .instr-content .var-sub { margin-left: 6px; }
   .instr-content .var-sub::before { content: '· '; }
 }
+
+.offline-note { background: var(--warn-bg); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: 14px; padding: 12px 14px; font-size: .88rem; line-height: 1.5; font-weight: 600; }
+.ok-note { background: var(--ok-bg); color: var(--ok); border-radius: 14px; padding: 10px 14px; font-size: .88rem; font-weight: 600; }
+.sc-pending { font-size: .74rem; font-weight: 700; color: var(--warn); margin-top: 4px; }

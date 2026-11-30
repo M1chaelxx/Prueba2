@@ -68,7 +68,9 @@ export function subscribeProblemas(cb, onErr) {
     return () => listeners.delete(emit);
   }
   const q = query(collection(db, COL), orderBy('actualizado', 'desc'));
-  return onSnapshot(q, snap => cb(snap.docs.map(d => d.data())), err => { console.warn('Problemas sync error:', err); onErr?.(err); });
+  return onSnapshot(q, { includeMetadataChanges: true },
+    snap => cb(snap.docs.map(d => d.data()), { fromCache: snap.metadata.fromCache }),
+    err => { console.warn('Problemas sync error:', err); onErr?.(err); });
 }
 
 export async function saveProblema(p) {
@@ -77,7 +79,10 @@ export async function saveProblema(p) {
   // En la nube solo viajan links (las fotos guardadas solo en el dispositivo no se sincronizan)
   const noLocal = slot => (slot && slot.url?.startsWith('data:') ? { ...slot, url: '' } : slot);
   const ad = p.antesDespues ? { ...p.antesDespues, antes: noLocal(p.antesDespues.antes), despues: noLocal(p.antesDespues.despues) } : p.antesDespues;
-  await setDoc(doc(db, COL, p.id), clean({ ...p, media: cloudOnly(p.media), antesDespues: ad, actualizado: Date.now() }));
+  await Promise.race([
+    setDoc(doc(db, COL, p.id), clean({ ...p, media: cloudOnly(p.media), antesDespues: ad, actualizado: Date.now() })),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000)),
+  ]);
 }
 
 export async function deleteProblema(id) {

@@ -159,7 +159,7 @@ export default function InstructivoScreen({ onBack }) {
 
         <Sec icon="👥" title="7. Equipo, nube y actualizaciones">
           <ul className="instr-list">
-            <li><strong>Sincronización:</strong> estudios, plantillas y problemas se guardan en la nube y los ve todo el equipo. En el menú, el indicador muestra si está <em>☁ Sincronizado</em>.</li>
+            <li><strong>Sincronización:</strong> estudios, plantillas y problemas se guardan en la nube y los ve todo el equipo. En el menú, el indicador muestra si está <em>☁ Sincronizado</em> o <em>⚠ Sin conexión con la nube</em>. Sin conexión, un estudio que guardes queda <strong>solo en ese dispositivo</strong> (📵) y se sube solo cuando vuelva la conexión; mientras tanto tus compañeros no lo ven.</li>
             <li><strong>Fotos:</strong> se guardan en la nube. Si se subió sin conexión, queda solo en ese dispositivo (ícono 📵) y no la ven los demás; la subida se reintenta sola.</li>
             <li><strong>Instalar como app:</strong> en el celular, menú del navegador ⋮ → <em>Instalar aplicación</em>. Se abre en pantalla completa. Si ya la tenés instalada, el navegador no vuelve a ofrecerla.</li>
             <li><strong>Versión nueva:</strong> cuando se publica una actualización, aparece arriba una barra amarilla «Hay una versión nueva». <strong>Guardá lo que estés haciendo y tocá Actualizar.</strong> Si no la ves, recargá la página (Ctrl + Shift + R en la compu).</li>
